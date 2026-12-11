@@ -1,3 +1,5 @@
+pub use store::job::JobClaim;
+
 use contracts::{
     ErrorCode, JobErrorItem, JobEventPayload, JobLinks, JobProgress, JobResponse, JobStatus,
 };
@@ -192,15 +194,34 @@ impl App {
 
     pub async fn requeue_stalled_jobs(&self, stale_seconds: i64) -> Result<(u64, u64), AppError> {
         let mut tx = self.store().begin_unscoped().await?;
-        let counts = self.store().requeue_stalled(&mut tx, stale_seconds).await?;
+        let (requeued, terminal) = self.store().requeue_stalled(&mut tx, stale_seconds).await?;
+        let mut failed = 0;
+        for job in terminal {
+            failed += u64::from(job.status == "FAILED");
+            if job.kind != "DOCUMENT_PARSE" {
+                continue;
+            }
+            match crate::ParseTarget::from_job(&job) {
+                Ok(target) => {
+                    self.store()
+                        .scope_worker_transaction(&mut tx, target.project_id)
+                        .await?;
+                    self.finalize_recovered_parse(&mut tx, &target, &job)
+                        .await?;
+                }
+                Err(error) => {
+                    tracing::warn!(job_id = %job.id, %error, "stalled parse has invalid input")
+                }
+            }
+        }
         store::commit(tx).await?;
-        Ok(counts)
+        Ok((requeued, failed))
     }
 
     pub async fn mark_job_progress(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: JobClaim,
         phase: &str,
         files_done: i64,
         files_total: i64,
@@ -219,15 +240,15 @@ impl App {
         let mut tx = self.store().begin_scoped(project).await?;
         let event_id = self
             .store()
-            .update_progress(&mut tx, job_id, &progress, "progress")
+            .update_progress(&mut tx, claim, &progress, "progress")
             .await?;
         store::commit(tx).await?;
         Ok(event_id)
     }
 
-    pub async fn heartbeat_job(&self, project: ProjectId, job_id: Uuid) -> Result<(), AppError> {
+    pub async fn heartbeat_job(&self, project: ProjectId, claim: JobClaim) -> Result<(), AppError> {
         let mut tx = self.store().begin_scoped(project).await?;
-        self.store().heartbeat(&mut tx, job_id).await?;
+        self.store().heartbeat(&mut tx, claim).await?;
         store::commit(tx).await?;
         Ok(())
     }
@@ -235,10 +256,10 @@ impl App {
     pub async fn job_cancel_requested(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: JobClaim,
     ) -> Result<bool, AppError> {
         let mut tx = self.store().begin_scoped(project).await?;
-        let flagged = self.store().job_cancel_requested(&mut tx, job_id).await?;
+        let flagged = self.store().lock_job_claim(&mut tx, claim).await?;
         store::commit(tx).await?;
         Ok(flagged)
     }
@@ -246,14 +267,15 @@ impl App {
     pub async fn append_job_event(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: JobClaim,
         event: &str,
         data: Value,
     ) -> Result<i64, AppError> {
         let mut tx = self.store().begin_scoped(project).await?;
+        self.store().lock_job_claim(&mut tx, claim).await?;
         let event_id = self
             .store()
-            .append_event(&mut tx, job_id, event, &data)
+            .append_event(&mut tx, claim.id, event, &data)
             .await?;
         store::commit(tx).await?;
         Ok(event_id)
@@ -262,7 +284,22 @@ impl App {
     pub async fn finish_job(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: JobClaim,
+        status: JobStatus,
+        errors: Vec<JobErrorItem>,
+        progress: Value,
+    ) -> Result<(), AppError> {
+        let mut tx = self.store().begin_scoped(project).await?;
+        self.finish_claim_in(&mut tx, claim, status, errors, progress)
+            .await?;
+        store::commit(tx).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn finish_claim_in(
+        &self,
+        tx: &mut store::Tx<'_>,
+        claim: JobClaim,
         status: JobStatus,
         errors: Vec<JobErrorItem>,
         progress: Value,
@@ -282,11 +319,10 @@ impl App {
             "progress": progress,
             "errors": errors,
         });
-        let mut tx = self.store().begin_scoped(project).await?;
         self.store()
             .finish_job(
-                &mut tx,
-                job_id,
+                tx,
+                claim,
                 &store::JobCompletion {
                     status: status.as_str(),
                     error: error_value.as_ref(),
@@ -296,20 +332,19 @@ impl App {
                 },
             )
             .await?;
-        store::commit(tx).await?;
         Ok(())
     }
 
     pub async fn save_checkpoint(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: JobClaim,
         seq: i32,
         cursor: &Value,
     ) -> Result<(), AppError> {
         let mut tx = self.store().begin_scoped(project).await?;
         self.store()
-            .put_checkpoint(&mut tx, job_id, seq, cursor)
+            .put_checkpoint(&mut tx, claim, seq, cursor)
             .await?;
         store::commit(tx).await?;
         Ok(())
@@ -318,10 +353,11 @@ impl App {
     pub async fn load_checkpoint(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: JobClaim,
     ) -> Result<Option<(i32, Value)>, AppError> {
         let mut tx = self.store().begin_scoped(project).await?;
-        let checkpoint = self.store().last_checkpoint(&mut tx, job_id).await?;
+        self.store().lock_job_claim(&mut tx, claim).await?;
+        let checkpoint = self.store().last_checkpoint(&mut tx, claim.id).await?;
         store::commit(tx).await?;
         Ok(checkpoint)
     }

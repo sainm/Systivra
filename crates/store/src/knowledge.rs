@@ -57,6 +57,7 @@ pub struct EvidenceDraft {
 
 #[derive(Debug, Clone, Default)]
 pub struct SearchFilter {
+    pub document_ids: Vec<Uuid>,
     pub doc_types: Vec<String>,
     pub business_domain: Option<String>,
     pub revision_id: Option<Uuid>,
@@ -760,7 +761,8 @@ impl Store {
         q.push_bind(tsquery);
         q.push(
             "))::float8 AS score,
-                 (SELECT ev.id FROM corpus.evidence ev WHERE ev.chunk_id = c.id
+                 (SELECT ev.id FROM corpus.evidence ev WHERE ev.chunk_id = c.id AND ev.project_id = c.project_id
+                   AND ev.revision_id = c.revision_id
                    ORDER BY ev.created_at DESC LIMIT 1) AS evidence_id
             FROM corpus.chunk c
             JOIN corpus.document d ON d.id = c.document_id
@@ -805,7 +807,8 @@ impl Store {
             q.push_bind(&vector);
             q.push(
                 "::vector))::float8 AS score,
-                          (SELECT ev.id FROM corpus.evidence ev WHERE ev.chunk_id = c.id
+                          (SELECT ev.id FROM corpus.evidence ev WHERE ev.chunk_id = c.id AND ev.project_id = c.project_id
+                   AND ev.revision_id = c.revision_id
                             ORDER BY ev.created_at DESC LIMIT 1) AS evidence_id
                      FROM corpus.embedding_1024_p",
             );
@@ -1041,6 +1044,12 @@ impl Store {
 }
 
 fn push_filter(q: &mut QueryBuilder<'_, sqlx::Postgres>, filter: &SearchFilter) {
+    q.push(" AND d.deleted_at IS NULL AND d.project_id = c.project_id AND r.document_id = c.document_id");
+    if !filter.document_ids.is_empty() {
+        q.push(" AND c.document_id = ANY(");
+        q.push_bind(filter.document_ids.clone());
+        q.push(")");
+    }
     if !filter.doc_types.is_empty() {
         q.push(" AND d.doc_type = ANY(");
         q.push_bind(filter.doc_types.clone());
@@ -1242,6 +1251,7 @@ pub struct ChunkRelationQuery<'a> {
     pub direction: &'a str,
     pub min_confidence: f32,
     pub limit: i64,
+    pub filter: &'a SearchFilter,
 }
 
 /// Chunk 間の関係 1 行。
@@ -1255,8 +1265,8 @@ pub struct ChunkRelationRow {
     pub evidence_id: Option<Uuid>,
 }
 
-/// Chunk が属する SECTION ノード（doc_node.id）。chunk に外部キーは無いので、
-/// `node_path` の末尾 `SECTION:<ordinal>` と `locator.page` の 2 経路で解決する。
+/// Chunk が属する SECTION ノード（doc_node.id）。章への所属は型付き locator
+/// または正規 SECTION ordinal から解決する。
 #[derive(Debug, Clone)]
 pub struct ChunkSection {
     pub chunk_id: Uuid,
@@ -1279,32 +1289,69 @@ impl Store {
             direction,
             min_confidence,
             limit,
+            filter,
         } = query;
         if chunk_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query(
-            "SELECT src_chunk_id, dst_chunk_id, relation, confidence, method, evidence_id
-               FROM corpus.chunk_relation
-              WHERE project_id = $1
-                AND confidence >= $4
-                AND ($3::text[] = '{}' OR relation = ANY($3))
-                AND CASE $5
-                      WHEN 'OUT' THEN src_chunk_id = ANY($2)
-                      WHEN 'IN'  THEN dst_chunk_id = ANY($2)
-                      ELSE src_chunk_id = ANY($2) OR dst_chunk_id = ANY($2)
-                    END
-              ORDER BY confidence DESC, relation
-              LIMIT $6",
-        )
-        .bind(project_id)
-        .bind(chunk_ids)
-        .bind(rel_types)
-        .bind(min_confidence)
-        .bind(direction)
-        .bind(limit)
-        .fetch_all(&mut **tx)
-        .await?;
+        let mut q = QueryBuilder::new(
+            "SELECT rel.src_chunk_id, rel.dst_chunk_id, rel.relation, rel.confidence, rel.method, ev.id AS evidence_id
+               FROM corpus.chunk_relation rel
+               JOIN corpus.chunk c ON c.project_id = rel.project_id AND c.id = ",
+        );
+        match direction {
+            "OUT" => {
+                q.push("rel.dst_chunk_id");
+            }
+            "IN" => {
+                q.push("rel.src_chunk_id");
+            }
+            _ => {
+                q.push("CASE WHEN rel.src_chunk_id = ANY(");
+                q.push_bind(chunk_ids);
+                q.push(") THEN rel.dst_chunk_id ELSE rel.src_chunk_id END");
+            }
+        }
+        q.push(" JOIN corpus.document d ON d.id = c.document_id
+                 JOIN corpus.document_revision r ON r.id = c.revision_id
+                 LEFT JOIN corpus.evidence ev ON ev.id = rel.evidence_id AND ev.project_id = rel.project_id");
+        if let Some(revision) = filter.revision_id {
+            q.push(" AND ev.revision_id = ");
+            q.push_bind(revision);
+        }
+        if !filter.document_ids.is_empty() {
+            q.push(" AND ev.document_id = ANY(");
+            q.push_bind(filter.document_ids.clone());
+            q.push(")");
+        }
+        q.push(" WHERE rel.project_id = ");
+        q.push_bind(project_id);
+        q.push(" AND rel.confidence >= ");
+        q.push_bind(min_confidence);
+        if !rel_types.is_empty() {
+            q.push(" AND rel.relation = ANY(");
+            q.push_bind(rel_types);
+            q.push(")");
+        }
+        q.push(" AND (");
+        if direction != "IN" {
+            q.push("rel.src_chunk_id = ANY(");
+            q.push_bind(chunk_ids);
+            q.push(")");
+        }
+        if direction != "OUT" {
+            if direction != "IN" {
+                q.push(" OR ");
+            }
+            q.push("rel.dst_chunk_id = ANY(");
+            q.push_bind(chunk_ids);
+            q.push(")");
+        }
+        q.push(")");
+        push_graph_scope(&mut q, filter);
+        q.push(" ORDER BY rel.confidence DESC, rel.relation, rel.id LIMIT ");
+        q.push_bind(limit);
+        let rows = q.build().fetch_all(&mut **tx).await?;
         Ok(rows
             .iter()
             .map(|row| ChunkRelationRow {
@@ -1359,35 +1406,28 @@ impl Store {
         Ok(row.get("id"))
     }
 
-    /// chunk → 所属 SECTION ノード。2 経路のうち当たった方を使う。
+    /// chunk → 所属 SECTION ノード。原本 locator と SECTION ordinal を照合する。
     pub async fn chunk_sections(
         &self,
         tx: &mut Tx<'_>,
+        project_id: Uuid,
         chunk_ids: &[Uuid],
     ) -> Result<Vec<ChunkSection>, StoreError> {
         if chunk_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query(
+        let mut q = QueryBuilder::new(
             "SELECT c.id AS chunk_id, n.id AS node_id
                FROM corpus.chunk c
-               JOIN corpus.doc_node n
-                 ON n.revision_id = c.revision_id
-                AND n.node_type = 'SECTION'
-                AND (
-                     -- 経路 1: node_path 末尾の SECTION:<ordinal>
-                     n.ordinal = NULLIF(regexp_replace(c.node_path[array_length(c.node_path, 1)],
-                                                       '^SECTION:', ''), '')::int
-                     -- 経路 2: locator.page の一致（PDF）
-                     OR (c.locator ? 'page'
-                         AND n.locator ? 'page'
-                         AND (n.locator->>'page')::int = (c.locator->>'page')::int)
-                   )
-              WHERE c.id = ANY($1)",
-        )
-        .bind(chunk_ids)
-        .fetch_all(&mut **tx)
-        .await?;
+               JOIN corpus.doc_node n ON n.revision_id = c.revision_id
+               WHERE c.project_id = ",
+        );
+        q.push_bind(project_id);
+        q.push(" AND c.id = ANY(");
+        q.push_bind(chunk_ids);
+        q.push(") AND ");
+        q.push(CHUNK_SECTION_PREDICATE);
+        let rows = q.build().fetch_all(&mut **tx).await?;
         Ok(rows
             .iter()
             .map(|row| ChunkSection {
@@ -1403,64 +1443,78 @@ impl Store {
         tx: &mut Tx<'_>,
         project_id: Uuid,
         chunk_ids: &[Uuid],
+        filter: &SearchFilter,
     ) -> Result<Vec<SearchHit>, StoreError> {
         if chunk_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query(
-            "SELECT c.id AS chunk_id, c.document_id, d.title AS document_title,
-                    d.doc_type, c.revision_id, r.source_revision, c.locator,
-                    left(c.text, 800) AS text, 0.0::float8 AS score,
-                    (SELECT e.id FROM corpus.evidence e WHERE e.chunk_id = c.id LIMIT 1) AS evidence_id
-               FROM corpus.chunk c
-               JOIN corpus.document d ON d.id = c.document_id
-               JOIN corpus.document_revision r ON r.id = c.revision_id
-              WHERE c.project_id = $1 AND c.is_current AND c.id = ANY($2)
-              ORDER BY c.ordinal",
-        )
-        .bind(project_id)
-        .bind(chunk_ids)
-        .fetch_all(&mut **tx)
-        .await?;
+        let mut q = QueryBuilder::new(GRAPH_CHUNKS_SELECT);
+        q.push(" WHERE c.project_id = ");
+        q.push_bind(project_id);
+        q.push(" AND c.id = ANY(");
+        q.push_bind(chunk_ids);
+        q.push(")");
+        push_graph_scope(&mut q, filter);
+        let rows = q.build().fetch_all(&mut **tx).await?;
         Ok(rows.iter().map(|row| search_hit(row, "graph")).collect())
     }
 
-    /// 指定ノードに属する chunk（現在版のみ）。
+    /// 指定 SECTION に属する、要求スコープ内の chunk。
     pub async fn chunks_for_nodes(
         &self,
         tx: &mut Tx<'_>,
         project_id: Uuid,
         node_ids: &[Uuid],
         limit: i64,
+        filter: &SearchFilter,
     ) -> Result<Vec<SearchHit>, StoreError> {
         if node_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let rows = sqlx::query(
-            "SELECT c.id AS chunk_id, c.document_id, d.title AS document_title,
-                    d.doc_type, c.revision_id, r.source_revision, c.locator,
-                    left(c.text, 800) AS text, 0.0::float8 AS score,
-                    (SELECT e.id FROM corpus.evidence e WHERE e.chunk_id = c.id LIMIT 1) AS evidence_id
-               FROM corpus.chunk c
-               JOIN corpus.document d ON d.id = c.document_id
-               JOIN corpus.document_revision r ON r.id = c.revision_id
-               JOIN corpus.doc_node n ON n.id = ANY($2)
-              WHERE c.project_id = $1 AND c.is_current
-                AND n.revision_id = c.revision_id
-                AND (
-                     n.ordinal = NULLIF(regexp_replace(c.node_path[array_length(c.node_path, 1)],
-                                                       '^SECTION:', ''), '')::int
-                     OR (c.locator ? 'page' AND n.locator ? 'page'
-                         AND (n.locator->>'page')::int = (c.locator->>'page')::int)
-                   )
-              ORDER BY c.ordinal
-              LIMIT $3",
-        )
-        .bind(project_id)
-        .bind(node_ids)
-        .bind(limit)
-        .fetch_all(&mut **tx)
-        .await?;
+        let mut q = QueryBuilder::new(GRAPH_CHUNKS_SELECT);
+        q.push(" WHERE c.project_id = ");
+        q.push_bind(project_id);
+        push_graph_scope(&mut q, filter);
+        q.push(" AND EXISTS (SELECT 1 FROM corpus.doc_node n WHERE n.id = ANY(");
+        q.push_bind(node_ids);
+        q.push(") AND n.revision_id = c.revision_id AND ");
+        q.push(CHUNK_SECTION_PREDICATE);
+        q.push(") ORDER BY c.ordinal, c.id LIMIT ");
+        q.push_bind(limit);
+        let rows = q.build().fetch_all(&mut **tx).await?;
         Ok(rows.iter().map(|row| search_hit(row, "graph")).collect())
     }
+}
+
+// DOCX に ordinal ではなく見出し名が入り、同名の章も存在する。
+// PARAGRAPH/TABLE の locator は文書内で一意なので、実際の親を照合する。
+const CHUNK_SECTION_PREDICATE: &str = "n.node_type = 'SECTION' AND (
+    (c.locator->>'kind' = 'docx' AND EXISTS (
+        SELECT 1 FROM corpus.doc_node child
+        WHERE child.revision_id = c.revision_id AND child.parent_id = n.id
+          AND (
+            (child.node_type = 'PARAGRAPH' AND child.locator->'paragraph' = c.locator->'paragraph')
+            OR (child.node_type = 'TABLE' AND child.locator->'table' = c.locator->'table')
+          )
+    ))
+    OR (c.locator->>'kind' IS DISTINCT FROM 'docx'
+        AND ('SECTION:' || n.ordinal::text) = ANY(c.node_path))
+    OR (n.locator->'page' = c.locator->'page' AND jsonb_typeof(c.locator->'page') = 'number')
+)";
+
+const GRAPH_CHUNKS_SELECT: &str =
+    "SELECT c.id AS chunk_id, c.document_id, d.title AS document_title,
+       d.doc_type, c.revision_id, r.source_revision, c.locator, left(c.text, 800) AS text,
+       0.0::float8 AS score,
+       (SELECT e.id FROM corpus.evidence e WHERE e.chunk_id = c.id AND e.project_id = c.project_id
+         AND e.revision_id = c.revision_id
+        ORDER BY e.created_at DESC, e.id LIMIT 1) AS evidence_id
+       FROM corpus.chunk c JOIN corpus.document d ON d.id = c.document_id
+       JOIN corpus.document_revision r ON r.id = c.revision_id";
+
+fn push_graph_scope(q: &mut QueryBuilder<'_, sqlx::Postgres>, filter: &SearchFilter) {
+    if filter.revision_id.is_none() {
+        q.push(" AND c.is_current");
+    }
+    push_filter(q, filter);
 }

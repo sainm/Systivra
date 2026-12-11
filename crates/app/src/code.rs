@@ -22,14 +22,6 @@ use crate::auth::Authenticated;
 use crate::error::AppError;
 use crate::App;
 
-struct HeartbeatGuard(tokio::task::JoinHandle<()>);
-
-impl Drop for HeartbeatGuard {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
 impl App {
     pub async fn code_repositories(
         &self,
@@ -496,7 +488,7 @@ impl App {
     pub async fn sync_code_revision_from_job(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: crate::job::JobClaim,
         input: &Value,
     ) -> Result<store::CodeRevisionRow, AppError> {
         let repository_id = required_uuid(input, "repository_id")?;
@@ -556,6 +548,11 @@ impl App {
         let files = scan?;
         let tree_digest = code_tree_digest(&files);
         let mut tx = self.store().begin_scoped(project).await?;
+        if self.store().lock_job_claim(&mut tx, claim).await? {
+            return Err(AppError::Validation(
+                "code synchronization cancellation requested".into(),
+            ));
+        }
         let row = self
             .store()
             .create_code_revision(
@@ -592,7 +589,7 @@ impl App {
                         "repository_id": repository_id,
                         "revision": revision,
                         "files": files.len(),
-                        "job_id": job_id,
+                        "job_id": claim.id,
                     }),
                     trace_id: None,
                 },
@@ -605,12 +602,17 @@ impl App {
     pub async fn analyze_code_run_from_job(
         &self,
         project: ProjectId,
-        job_id: Uuid,
+        claim: crate::job::JobClaim,
         input: &Value,
     ) -> Result<AnalysisReport, AppError> {
         let run_id = required_uuid(input, "run_id")?;
         let revision_id = required_uuid(input, "revision_id")?;
         let mut tx = self.store().begin_scoped(project).await?;
+        if self.store().lock_job_claim(&mut tx, claim).await? {
+            return Err(AppError::Validation(
+                "code analysis cancellation requested".into(),
+            ));
+        }
         let _run = self
             .store()
             .code_analysis_run(&mut tx, project.0, run_id)
@@ -677,23 +679,13 @@ impl App {
 
         self.mark_job_progress(
             project,
-            job_id,
+            claim,
             "SCAN",
             0,
             (changed.len() + caller_paths.len()) as i64,
             copied_facts as i64,
         )
         .await?;
-        let heartbeat_app = self.clone();
-        let _heartbeat = HeartbeatGuard(tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
-            loop {
-                ticker.tick().await;
-                if let Err(e) = heartbeat_app.heartbeat_job(project, job_id).await {
-                    tracing::warn!(error = %e, "code analysis heartbeat failed");
-                }
-            }
-        }));
         let changed_set: BTreeSet<String> = changed
             .iter()
             .cloned()
@@ -718,6 +710,11 @@ impl App {
             .map(|file| (file.path.clone(), file.id))
             .collect();
         let mut tx = self.store().begin_scoped(project).await?;
+        if self.store().lock_job_claim(&mut tx, claim).await? {
+            return Err(AppError::Validation(
+                "code analysis cancellation requested".into(),
+            ));
+        }
         let mut symbols = Vec::new();
         let mut facts = Vec::new();
         for analyzed in &batch.files {
@@ -825,10 +822,12 @@ impl App {
     pub async fn fail_code_analysis_run(
         &self,
         project: ProjectId,
+        claim: crate::job::JobClaim,
         run_id: Uuid,
         error: &str,
     ) -> Result<(), AppError> {
         let mut tx = self.store().begin_scoped(project).await?;
+        self.store().lock_job_claim(&mut tx, claim).await?;
         self.store()
             .finish_code_analysis(
                 &mut tx,

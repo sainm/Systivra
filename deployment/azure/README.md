@@ -2,7 +2,7 @@
 
 Systivra の PostgreSQL を **Azure Database for PostgreSQL Flexible Server**（以降
 「Azure PG」）で動かすための手引。ローカル / コンテナの PostgreSQL と同じ
-マイグレーション（`migrations/001` 〜 `030`）をそのまま使う。
+マイグレーション（`migrations/*.sql`）をそのまま使う。
 
 > 正本: [`docs/design/ja/detail/02-database-ddl.md`](../../docs/design/ja/detail/02-database-ddl.md) §0.1
 > 運用手順: [`docs/phase8/operations.md`](../../docs/phase8/operations.md)
@@ -175,8 +175,8 @@ Azure PG のポータルに「接続プール」があるが、**トランザク
 
 1. サーバー作成（PG16 以上、TLS 有効、保持期間を設定。geo 冗長は**作成時のみ**）
 2. `azure.extensions` に `vector,pg_trgm` を追加
-3. `migrations/001` 〜 `030` を順に適用
-4. `deployment/postgres/roles.sql` を適用
+3. 新規 DB / 既存 DB とも、権限のある管理者で `./scripts/migrate-catchup.sh systivra` を実行する（未適用 DDL を順に適用し、最後に `deployment/postgres/roles.sql` を適用）。既存 DB は API / worker を停止し、バックアップを取ってから行う。
+4. 旧 DB で適用記録がない場合は、現物とバックアップで適用履歴を照合してから `--adopt-legacy-through=<最後の適用版>` を指定する。スクリプトは未記録を自動適用済みとみなさない。
 5. `DATABASE_URL` を `?sslmode=require` 付きで API / worker に設定
 6. `scripts/backup.sh` を定期実行（`BACKUP_UPLOAD_CMD` で Blob へ）
 7. PITR は Azure の自動バックアップに任せる（`pitr-drill.sh` は手順の訓練用）

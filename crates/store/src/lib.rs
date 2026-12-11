@@ -48,10 +48,9 @@ pub use impact::{
 pub use inquiry::{InquiryRow, NewInquiry};
 pub use job::{CancelOutcome, EnqueuedJob, JobCompletion, JobEvent, JobRow, NewJob};
 pub use knowledge::{
-    ChunkDraft, ChunkListRow, ChunkRow, EvidenceDraft, EvidenceRow, IndexBuildRow, NodeDraft,
-    ChunkRelationDraft, ChunkRelationQuery, RetrievalLogDraft, RetrievalRunDraft, RetrievalRunRow,
-    RetrievalStageDraft, SearchFilter,
-    SearchHit, TreeNodeRow,
+    ChunkDraft, ChunkListRow, ChunkRelationDraft, ChunkRelationQuery, ChunkRow, EvidenceDraft,
+    EvidenceRow, IndexBuildRow, NodeDraft, RetrievalLogDraft, RetrievalRunDraft, RetrievalRunRow,
+    RetrievalStageDraft, SearchFilter, SearchHit, TreeNodeRow,
 };
 pub use pool::{commit, Store, StoreError, Tx};
 pub use scim::{MemberRow, ScimGroupRow, ScimUserRow};

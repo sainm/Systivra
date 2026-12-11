@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { documentContentUrl } from "../lib/api";
+import { documentRevisionContentUrl } from "../lib/api";
 import { useT } from "../i18n";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -16,6 +16,7 @@ interface Highlight {
 
 interface Props {
   documentId: string;
+  revisionId: string;
   page: number;
   quote: string;
 }
@@ -24,7 +25,7 @@ function normalize(value: string): string {
   return value.normalize("NFKC").replace(/[\u0000-\u001f\u007f\s]+/g, "");
 }
 
-export function PdfViewer({ documentId, page, quote }: Props) {
+export function PdfViewer({ documentId, revisionId, page, quote }: Props) {
   const { t } = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -40,7 +41,7 @@ export function PdfViewer({ documentId, page, quote }: Props) {
     setHighlights([]);
     setError(null);
     const task = pdfjs.getDocument({
-      url: documentContentUrl(documentId),
+      url: documentRevisionContentUrl(documentId, revisionId),
       withCredentials: true,
     });
     task.promise.then(
@@ -55,7 +56,7 @@ export function PdfViewer({ documentId, page, quote }: Props) {
       cancelled = true;
       void task.destroy();
     };
-  }, [documentId, t]);
+  }, [documentId, revisionId, t]);
 
   useEffect(() => {
     if (!pdf) return;

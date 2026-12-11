@@ -4,16 +4,20 @@
 //! ここが担うのは「戦略の決定」「コンテキストの組み立て」「痕跡の記録」だけ。
 //! グラフ拡張と階層拡張は Phase 3 / 4 で、この関数の中に段として足す。
 
+use std::collections::{HashMap, HashSet};
+
 use contracts::{
     ContextBlock, DocType, ErrorCode, RawScore, RelationPath, RetrievalRequest, RetrievalResponse,
     RetrievalRunListResponse, RetrievalRunSummary, RetrievalStage, RetrievalStats,
-    RetrievalStrategy, RetrievedChunk, SearchFilters, SearchMode, SearchRequest, SourceDocument,
+    RetrievalStrategy, RetrievedChunk, SearchFilters, SearchMode, SearchRequest, SearchResponse,
+    SourceDocument,
 };
 use domain::{ChunkId, DocumentId, EvidenceId, ProjectId, RevisionId};
 use uuid::Uuid;
 
 use crate::auth::Authenticated;
 use crate::error::AppError;
+use crate::knowledge::to_store_search_filter;
 use crate::App;
 use domain::Permission;
 
@@ -25,6 +29,17 @@ impl App {
         project: ProjectId,
         req: RetrievalRequest,
     ) -> Result<RetrievalResponse, AppError> {
+        self.retrieval_query_with_search_response(auth, project, req)
+            .await
+            .map(|(response, _)| response)
+    }
+
+    pub(crate) async fn retrieval_query_with_search_response(
+        &self,
+        auth: &Authenticated,
+        project: ProjectId,
+        req: RetrievalRequest,
+    ) -> Result<(RetrievalResponse, SearchResponse), AppError> {
         let started = std::time::Instant::now();
         let role = self
             .role_in(auth.user_id, project)
@@ -93,9 +108,16 @@ impl App {
         }
 
         // ── 検索（既存実装に委譲。順序も含めて同じ意味論を保つ）
+        if req
+            .similarity_threshold
+            .is_some_and(|value| !(0.0..=1.0).contains(&value))
+        {
+            return Err(AppError::Validation("類似度下限は 0〜1 です".into()));
+        }
+        let graph_filter = to_store_search_filter(&filters, &req.document_ids);
         let search_started = std::time::Instant::now();
         let search = self
-            .search(
+            .search_scoped(
                 auth,
                 project,
                 SearchRequest {
@@ -103,23 +125,27 @@ impl App {
                     mode: SearchMode::Hybrid,
                     filters,
                     top_k: req.top_k,
-                    rerank: true,
+                    rerank: req.rerank,
                     graph_assist: false,
                     include: vec!["quote".into()],
                 },
+                &req.document_ids,
+                req.similarity_threshold,
             )
             .await?;
         let search_ms = search_started.elapsed().as_millis() as i64;
 
-        // 類似度下限は現状 `/search` が持っていないので、ここで落とす（後で一本化）。
-        let threshold = req.similarity_threshold.map(f64::from).unwrap_or(0.0);
-        let mut dropped_by_threshold = 0i64;
         let mut chunks: Vec<RetrievedChunk> = Vec::new();
+        let mut source_by_revision = HashMap::new();
         for result in &search.results {
-            if threshold > 0.0 && result.score < threshold {
-                dropped_by_threshold += 1;
-                continue;
-            }
+            source_by_revision
+                .entry((result.document.id.0, result.revision.id.0))
+                .or_insert_with(|| SourceDocument {
+                    id: result.document.id,
+                    title: result.document.title.clone(),
+                    doc_type: result.document.doc_type.as_str().to_owned(),
+                    revision_id: result.revision.id,
+                });
             chunks.push(RetrievedChunk {
                 chunk_id: result.chunk_id,
                 document_id: result.document.id,
@@ -140,9 +166,6 @@ impl App {
                 via: None,
             });
         }
-        if dropped_by_threshold > 0 {
-            degraded.push(format!("below_similarity_threshold:{dropped_by_threshold}"));
-        }
         degraded.extend(search.degraded.iter().cloned());
 
         // ── グラフ拡張（CROSS_DOCUMENT）
@@ -151,62 +174,106 @@ impl App {
 
         if effective == RetrievalStrategy::CrossDocument {
             let graph_started = std::time::Instant::now();
-            let (expanded, paths, dropped_limit, dropped_dup) = self
-                .expand_cross_document(project, &chunks, &req.graph)
+            let mut graph = req.graph.clone();
+            if !matches!(graph.direction.as_str(), "" | "IN" | "OUT" | "BOTH") {
+                return Err(AppError::Validation(
+                    "関係の方向は OUT / IN / BOTH です".into(),
+                ));
+            }
+            let bounded_depth = graph.depth.clamp(1, 3);
+            if bounded_depth != graph.depth {
+                degraded.push(format!("graph_depth_clamped:{}", graph.depth));
+            }
+            if bounded_depth > 1 {
+                degraded.push("graph_depth_limited_to_one".into());
+            }
+            let max_related = graph.max_related.clamp(0, 100);
+            if max_related != graph.max_related {
+                degraded.push(format!("graph_max_related_clamped:{}", graph.max_related));
+            }
+            graph.max_related = max_related;
+            let (mut expanded, paths, dropped_limit, dropped_dup) = self
+                .expand_cross_document(project, &chunks, &graph, &graph_filter)
                 .await?;
             let seeds: Vec<(String, f64)> = chunks
                 .iter()
                 .take(5)
                 .map(|chunk| (chunk.chunk_id.0.to_string(), chunk.score))
                 .collect();
-            let candidates = expanded.len() as i64;
-            let outcome = engine_retrieval::merge_expanded(
-                &seeds,
-                expanded,
-                req.graph.max_related.max(1) as usize,
-                0.7,
-            );
-            let graph_dropped_by_limit = dropped_limit + outcome.dropped_by_limit as i64;
-            if graph_dropped_by_limit > 0 {
-                degraded.push(format!("graph_truncated:{graph_dropped_by_limit}"));
-            }
-            if dropped_dup > 0 || outcome.dropped_duplicate > 0 {
-                degraded.push(format!(
-                    "graph_duplicate_skipped:{}",
-                    dropped_dup + outcome.dropped_duplicate as i64
-                ));
-            }
-
-            let wanted: Vec<Uuid> = outcome
-                .kept
+            let all_seeds: HashSet<_> = chunks.iter().map(|chunk| chunk.chunk_id.0).collect();
+            let wanted: Vec<Uuid> = expanded
                 .iter()
                 .filter_map(|hit| Uuid::parse_str(&hit.chunk_id).ok())
                 .collect();
             let mut tx = self.store().begin_scoped(project).await?;
-            let rows = self
+            let mut rows: HashMap<_, _> = self
                 .store()
-                .chunks_by_ids(&mut tx, project.0, &wanted)
-                .await?;
+                .chunks_by_ids(&mut tx, project.0, &wanted, &graph_filter)
+                .await?
+                .into_iter()
+                .map(|row| (row.chunk_id, row))
+                .collect();
             store::commit(tx).await?;
+            let before_scope = expanded.len();
+            expanded.retain(|hit| {
+                Uuid::parse_str(&hit.chunk_id).is_ok_and(|id| rows.contains_key(&id))
+            });
+            let dropped_scope = before_scope - expanded.len();
+            if dropped_scope > 0 {
+                degraded.push(format!("graph_out_of_scope:{dropped_scope}"));
+            }
+            let before_dedup = expanded.len();
+            expanded.retain(|hit| {
+                Uuid::parse_str(&hit.chunk_id).is_ok_and(|id| !all_seeds.contains(&id))
+            });
+            let candidates = before_scope as i64;
+            let filtered_duplicates = before_dedup - expanded.len();
+            let outcome =
+                engine_retrieval::merge_expanded(&seeds, expanded, max_related as usize, 0.7);
+            let graph_dropped_by_limit = dropped_limit + outcome.dropped_by_limit as i64;
+            if graph_dropped_by_limit > 0 {
+                degraded.push(format!("graph_truncated:{graph_dropped_by_limit}"));
+            }
+            let duplicate_count =
+                dropped_dup + outcome.dropped_duplicate as i64 + filtered_duplicates as i64;
+            if duplicate_count > 0 {
+                degraded.push(format!("graph_duplicate_skipped:{duplicate_count}"));
+            }
             let mut added = 0i64;
-            for row in rows {
-                let Some(hit) = outcome
-                    .kept
-                    .iter()
-                    .find(|hit| hit.chunk_id == row.chunk_id.to_string())
-                else {
+            for hit in outcome.kept {
+                let Ok(chunk_id) = Uuid::parse_str(&hit.chunk_id) else {
                     continue;
                 };
-                relationships.push(RelationPath {
-                    from: Uuid::parse_str(&hit.from_chunk).unwrap_or_else(|_| Uuid::nil()),
+                let Ok(from) = Uuid::parse_str(&hit.from_chunk) else {
+                    continue;
+                };
+                let Some(row) = rows.remove(&chunk_id) else {
+                    continue;
+                };
+                let path = RelationPath {
+                    from,
                     to: row.chunk_id,
                     relation: hit.relation.clone(),
                     confidence: hit.confidence as f32,
                     evidence_id: paths
                         .iter()
-                        .find(|path| path.to == row.chunk_id && path.relation == hit.relation)
+                        .find(|path| {
+                            path.from == from
+                                && path.to == row.chunk_id
+                                && path.relation == hit.relation
+                                && f64::from(path.confidence) == hit.confidence
+                        })
                         .and_then(|path| path.evidence_id),
-                });
+                };
+                relationships.push(path.clone());
+                source_by_revision
+                    .entry((row.document_id, row.revision_id))
+                    .or_insert_with(|| SourceDocument {
+                        id: DocumentId(row.document_id),
+                        title: row.document_title,
+                        doc_type: row.doc_type,
+                        revision_id: RevisionId(row.revision_id),
+                    });
                 chunks.push(RetrievedChunk {
                     chunk_id: ChunkId(row.chunk_id),
                     document_id: DocumentId(row.document_id),
@@ -214,20 +281,19 @@ impl App {
                     quote: row.quote,
                     locator: row.locator,
                     node_path: Vec::new(),
-                    score: row.score,
+                    score: seeds.iter().find(|(id, _)| id == &hit.from_chunk).map_or(
+                        0.0,
+                        |(_, score)| {
+                            score * 0.7_f64.powi(hit.hop.saturating_sub(1) as i32) * hit.confidence
+                        },
+                    ),
                     raw_scores: vec![RawScore {
                         source: "graph".into(),
                         score: hit.confidence,
                     }],
                     recall_sources: vec!["graph".into()],
                     evidence_id: row.evidence_id.map(EvidenceId),
-                    via: Some(RelationPath {
-                        from: Uuid::parse_str(&hit.from_chunk).unwrap_or_else(|_| Uuid::nil()),
-                        to: row.chunk_id,
-                        relation: hit.relation.clone(),
-                        confidence: hit.confidence as f32,
-                        evidence_id: None,
-                    }),
+                    via: Some(path),
                 });
                 added += 1;
             }
@@ -247,11 +313,9 @@ impl App {
             .map(|chunk| engine_retrieval::ContextInput {
                 chunk_id: chunk.chunk_id.0.to_string(),
                 document_id: chunk.document_id.0.to_string(),
-                title: search
-                    .results
-                    .iter()
-                    .find(|result| result.chunk_id == chunk.chunk_id)
-                    .map(|result| result.document.title.clone())
+                title: source_by_revision
+                    .get(&(chunk.document_id.0, chunk.revision_id.0))
+                    .map(|source| source.title.clone())
                     .unwrap_or_default(),
                 locator: chunk.locator.clone(),
                 score: chunk.score,
@@ -263,18 +327,12 @@ impl App {
         let context_ms = context_started.elapsed().as_millis() as i64;
 
         // ── 出典（重複除去。順序は初出）
-        let mut sources: Vec<SourceDocument> = Vec::new();
-        for result in &search.results {
-            if sources.iter().any(|source| source.id == result.document.id) {
-                continue;
-            }
-            sources.push(SourceDocument {
-                id: result.document.id,
-                title: result.document.title.clone(),
-                doc_type: result.document.doc_type.as_str().to_string(),
-                revision_id: result.revision.id,
-            });
-        }
+        let sources = chunks
+            .iter()
+            .filter_map(|chunk| {
+                source_by_revision.remove(&(chunk.document_id.0, chunk.revision_id.0))
+            })
+            .collect();
 
         let latency_ms = started.elapsed().as_millis() as i64;
         let mut stages = vec![RetrievalStage {
@@ -314,6 +372,11 @@ impl App {
             request: serde_json::json!({
                 "requested_strategy": req.strategy.map(|s| s.as_str()),
                 "top_k": req.top_k,
+                "rerank": req.rerank,
+                "document_ids": graph_filter.document_ids,
+                "effective_revision_id": graph_filter.revision_id,
+                "effective_doc_types": graph_filter.doc_types,
+                "effective_business_domain": graph_filter.business_domain,
                 "similarity_threshold": req.similarity_threshold,
                 "document_types": req.document_types.iter().map(|t| t.as_str()).collect::<Vec<_>>(),
                 "graph": {
@@ -355,19 +418,22 @@ impl App {
             .await?;
         store::commit(tx).await?;
 
-        Ok(RetrievalResponse {
-            retrieval_id,
-            query,
-            selected_strategy: effective,
-            strategy_reason,
-            chunks,
-            relationships,
-            sources,
-            context,
-            stages,
-            degraded,
-            stats,
-        })
+        Ok((
+            RetrievalResponse {
+                retrieval_id,
+                query,
+                selected_strategy: effective,
+                strategy_reason,
+                chunks,
+                relationships,
+                sources,
+                context,
+                stages,
+                degraded,
+                stats,
+            },
+            search,
+        ))
     }
 
     /// 実行記録の一覧（管理画面の入口）。
@@ -419,6 +485,7 @@ impl App {
         project: ProjectId,
         chunks: &[RetrievedChunk],
         graph: &contracts::GraphOptions,
+        filter: &store::SearchFilter,
     ) -> Result<
         (
             Vec<engine_retrieval::ExpandedHit>,
@@ -433,7 +500,7 @@ impl App {
             .take(5)
             .map(|chunk| chunk.chunk_id.0)
             .collect();
-        if seeds.is_empty() {
+        if seeds.is_empty() || graph.max_related == 0 {
             return Ok((Vec::new(), Vec::new(), 0, 0));
         }
         let direction = if graph.direction.is_empty() {
@@ -459,11 +526,12 @@ impl App {
                     direction,
                     min_confidence: graph.min_confidence,
                     limit: graph.max_related.max(1) * 2,
+                    filter,
                 },
             )
             .await?;
         for relation in &relations {
-            let (from, to) = if seeds.contains(&relation.src_chunk_id) {
+            let (from, to) = if direction != "IN" && seeds.contains(&relation.src_chunk_id) {
                 (relation.src_chunk_id, relation.dst_chunk_id)
             } else {
                 (relation.dst_chunk_id, relation.src_chunk_id)
@@ -485,7 +553,10 @@ impl App {
         }
 
         // ── 経路 2: 章レベルの図（chunk → Section 実体 → 近傍 → chunk）
-        let sections = self.store().chunk_sections(&mut tx, &seeds).await?;
+        let sections = self
+            .store()
+            .chunk_sections(&mut tx, project.0, &seeds)
+            .await?;
         let mut node_ids: Vec<Uuid> = sections.iter().map(|section| section.node_id).collect();
         node_ids.sort();
         node_ids.dedup();
@@ -496,6 +567,20 @@ impl App {
                 .graph_entities_by_natural_keys(&mut tx, project.0, &["Section".to_string()], &keys)
                 .await?;
             for entity in entities {
+                let Ok(source_node) = Uuid::parse_str(&entity.natural_key) else {
+                    continue;
+                };
+                let Some(from) = seeds
+                    .iter()
+                    .find(|id| {
+                        sections.iter().any(|section| {
+                            section.chunk_id == **id && section.node_id == source_node
+                        })
+                    })
+                    .copied()
+                else {
+                    continue;
+                };
                 let neighbors = self
                     .store()
                     .graph_neighbors(
@@ -507,7 +592,9 @@ impl App {
                     )
                     .await?;
                 for neighbor in neighbors {
-                    if neighbor.confidence < graph.min_confidence {
+                    if neighbor.confidence < graph.min_confidence
+                        || (direction != "BOTH" && neighbor.direction != direction)
+                    {
                         continue;
                     }
                     // 章以外（コード・テスト）は chunk を持たないので今回は辿らない。
@@ -519,7 +606,7 @@ impl App {
                     };
                     let rows = self
                         .store()
-                        .chunks_for_nodes(&mut tx, project.0, &[target_node], 3)
+                        .chunks_for_nodes(&mut tx, project.0, &[target_node], 3, filter)
                         .await?;
                     for row in rows {
                         if seeds.contains(&row.chunk_id) {
@@ -528,14 +615,13 @@ impl App {
                         }
                         expanded.push(engine_retrieval::ExpandedHit {
                             chunk_id: row.chunk_id.to_string(),
-                            from_chunk: entity.natural_key.clone(),
+                            from_chunk: from.to_string(),
                             relation: neighbor.rel_type.clone(),
                             confidence: f64::from(neighbor.confidence),
                             hop: 1,
                         });
                         paths.push(RelationPath {
-                            from: Uuid::parse_str(&entity.natural_key)
-                                .unwrap_or_else(|_| Uuid::nil()),
+                            from,
                             to: row.chunk_id,
                             relation: neighbor.rel_type.clone(),
                             confidence: neighbor.confidence,

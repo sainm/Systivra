@@ -27,6 +27,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .checked_sub(Duration::from_secs(86_400))
         .unwrap_or_else(std::time::Instant::now);
     let neo4j_disabled = std::env::var("NEO4J_DISABLED").ok().as_deref() == Some("1");
+    let projector = (!neo4j_disabled).then(|| {
+        let app = app.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(interval);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                if let Err(error) = worker::project::drain(&app).await {
+                    tracing::warn!(%error, "graph projector tick failed");
+                }
+            }
+        })
+    });
     let retention_days = std::env::var("ARTIFACT_RETENTION_DAYS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -132,6 +145,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    if let Some(projector) = projector {
+        projector.abort();
+        let _ = projector.await;
+    }
     Ok(())
 }
 

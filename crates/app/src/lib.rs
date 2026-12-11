@@ -24,6 +24,13 @@ pub mod test;
 pub use auth::{AuthAudit, AuthError, Authenticated, Credential};
 pub use error::AppError;
 pub use health::Readiness;
+pub fn is_lost_job_claim(error: &AppError) -> bool {
+    matches!(
+        error,
+        AppError::Store(store::StoreError::JobClaimLost { .. })
+    )
+}
+
 pub use parse::{ParsePage, ParseTarget};
 pub use store::commit as commit_tx;
 pub use store::{

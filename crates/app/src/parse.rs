@@ -10,6 +10,7 @@ use crate::App;
 pub struct ParseTarget {
     pub project_id: ProjectId,
     pub job_id: JobId,
+    pub claim: crate::job::JobClaim,
     pub document_id: DocumentId,
     pub revision_id: RevisionId,
     pub parse_run_id: ParseRunId,
@@ -29,6 +30,9 @@ pub struct ParsePage<'a> {
 
 impl ParseTarget {
     pub fn from_job(job: &store::JobRow) -> Result<Self, AppError> {
+        if job.kind != "DOCUMENT_PARSE" {
+            return Err(AppError::Validation("not a document parse job".into()));
+        }
         let input = &job.input;
         let get_uuid = |key: &str| -> Result<Uuid, AppError> {
             input
@@ -37,9 +41,16 @@ impl ParseTarget {
                 .and_then(|v| v.parse::<Uuid>().ok())
                 .ok_or_else(|| AppError::Validation(format!("job input に {key} がありません")))
         };
+        let project = get_uuid("project_id")?;
+        if project != job.project_id {
+            return Err(AppError::Validation(
+                "parse job project does not match claim".into(),
+            ));
+        }
         Ok(Self {
-            project_id: ProjectId(get_uuid("project_id")?),
+            project_id: ProjectId(project),
             job_id: JobId(job.id),
+            claim: job.claim(),
             document_id: DocumentId(get_uuid("document_id")?),
             revision_id: RevisionId(get_uuid("revision_id")?),
             parse_run_id: ParseRunId(get_uuid("parse_run_id")?),
@@ -61,6 +72,9 @@ impl ParseTarget {
 impl App {
     pub async fn begin_parse(&self, target: &ParseTarget, resume: bool) -> Result<(), AppError> {
         let mut tx = self.store().begin_scoped(target.project_id).await?;
+        if self.store().lock_job_claim(&mut tx, target.claim).await? {
+            return Err(AppError::Validation("parse cancellation requested".into()));
+        }
         if !resume {
             self.store()
                 .purge_revision(&mut tx, target.revision_id.0)
@@ -93,6 +107,9 @@ impl App {
         for chunk in &mut chunks {
             chunk.embedding = engine_rag::embed_for_revision(&chunk.text, &revision);
         }
+        if self.store().lock_job_claim(&mut tx, target.claim).await? {
+            return Err(AppError::Validation("parse cancellation requested".into()));
+        }
         self.store().insert_nodes(&mut tx, page.nodes).await?;
         self.store()
             .sync_document_nodes(
@@ -120,9 +137,17 @@ impl App {
             "total": page.files_total,
         });
         self.store()
-            .update_progress(&mut tx, target.job_id.0, &progress, "progress")
-            .await
-            .ok();
+            .update_progress(&mut tx, target.claim, &progress, "progress")
+            .await?;
+        // A recovered attempt can only resume committed pages.
+        self.store()
+            .put_checkpoint(
+                &mut tx,
+                target.claim,
+                page.page,
+                &json!({"page": page.page, "chunks_done": page.chunks_done}),
+            )
+            .await?;
         store::commit(tx).await?;
         Ok(())
     }
@@ -133,57 +158,8 @@ impl App {
         page_count: i64,
         chunk_count: i64,
     ) -> Result<(), AppError> {
-        let stats = json!({"page_count": page_count, "chunk_count": chunk_count});
-        let mut tx = self.store().begin_scoped(target.project_id).await?;
-        self.store()
-            .update_parse_run(&mut tx, target.parse_run_id.0, "SUCCEEDED", &stats, None)
-            .await?;
-        self.store()
-            .mark_revision_parsed(&mut tx, target.revision_id.0)
-            .await?;
-        self.store()
-            .append_audit(
-                &mut tx,
-                &store::AuditDraft {
-                    project_id: Some(target.project_id.0),
-                    actor_type: "SYSTEM".into(),
-                    actor_id: "systivra-worker".into(),
-                    action: "document.parse.completed".into(),
-                    target_type: Some("document".into()),
-                    target_id: Some(target.document_id.to_string()),
-                    input_digest: None,
-                    result: "SUCCESS".into(),
-                    detail: json!({
-                        "revision_id": target.revision_id,
-                        "parse_run_id": target.parse_run_id,
-                        "page_count": page_count,
-                        "chunk_count": chunk_count,
-                    }),
-                    trace_id: None,
-                },
-            )
-            .await?;
-        store::commit(tx).await?;
-
-        let progress = json!({
-            "phase": "DONE",
-            "files_done": page_count,
-            "files_total": page_count,
-            "cells_done": 0,
-            "cells_total": 0,
-            "chunks_done": chunk_count,
-            "done": page_count,
-            "total": page_count,
-        });
-        self.finish_job(
-            target.project_id,
-            target.job_id.0,
-            JobStatus::Succeeded,
-            Vec::new(),
-            progress,
-        )
-        .await?;
-        Ok(())
+        self.finish_parse(target, JobStatus::Succeeded, page_count, chunk_count, None)
+            .await
     }
 
     pub async fn finish_parse_failure(
@@ -192,65 +168,8 @@ impl App {
         code: &str,
         message: &str,
     ) -> Result<(), AppError> {
-        let error = json!([{"path": target.object_key, "code": code, "message": message}]);
-        let stats = json!({"page_count": 0, "chunk_count": 0});
-        let mut tx = self.store().begin_scoped(target.project_id).await?;
-        self.store()
-            .update_parse_run(
-                &mut tx,
-                target.parse_run_id.0,
-                "FAILED",
-                &stats,
-                Some(&error),
-            )
-            .await?;
-        self.store()
-            .append_audit(
-                &mut tx,
-                &store::AuditDraft {
-                    project_id: Some(target.project_id.0),
-                    actor_type: "SYSTEM".into(),
-                    actor_id: "systivra-worker".into(),
-                    action: "document.parse.failed".into(),
-                    target_type: Some("document".into()),
-                    target_id: Some(target.document_id.to_string()),
-                    input_digest: None,
-                    result: "FAILED".into(),
-                    detail: json!({
-                        "revision_id": target.revision_id,
-                        "code": code,
-                        "message": message,
-                    }),
-                    trace_id: None,
-                },
-            )
-            .await?;
-        store::commit(tx).await?;
-
-        let errors = vec![contracts::JobErrorItem {
-            path: Some(target.object_key.clone()),
-            code: code.to_string(),
-            message: message.to_string(),
-        }];
-        let progress = json!({
-            "phase": "FAILED",
-            "files_done": 0,
-            "files_total": 0,
-            "cells_done": 0,
-            "cells_total": 0,
-            "chunks_done": 0,
-            "done": 0,
-            "total": 0,
-        });
-        self.finish_job(
-            target.project_id,
-            target.job_id.0,
-            JobStatus::Failed,
-            errors,
-            progress,
-        )
-        .await?;
-        Ok(())
+        self.finish_parse(target, JobStatus::Failed, 0, 0, Some((code, message)))
+            .await
     }
 
     pub async fn finish_parse_cancelled(
@@ -259,54 +178,160 @@ impl App {
         page_count: i64,
         chunk_count: i64,
     ) -> Result<(), AppError> {
-        let stats = json!({"page_count": page_count, "chunk_count": chunk_count});
+        self.finish_parse(target, JobStatus::Cancelled, page_count, chunk_count, None)
+            .await
+    }
+
+    async fn finish_parse(
+        &self,
+        target: &ParseTarget,
+        requested: JobStatus,
+        page_count: i64,
+        chunk_count: i64,
+        failure: Option<(&str, &str)>,
+    ) -> Result<(), AppError> {
         let mut tx = self.store().begin_scoped(target.project_id).await?;
-        self.store()
-            .update_parse_run(&mut tx, target.parse_run_id.0, "CANCELLED", &stats, None)
+        let cancelled = self.store().lock_job_claim(&mut tx, target.claim).await?
+            || requested == JobStatus::Cancelled;
+        let status = if cancelled {
+            JobStatus::Cancelled
+        } else {
+            requested
+        };
+        let phase = match status {
+            JobStatus::Succeeded => "DONE",
+            JobStatus::Cancelled => "CANCELLED",
+            _ => "FAILED",
+        };
+        // If cancellation arrived after page processing, report what was already indexed.
+        let (page_count, chunk_count) = if cancelled {
+            let checkpoint = self
+                .store()
+                .last_checkpoint(&mut tx, target.job_id.0)
+                .await?;
+            match checkpoint {
+                Some((page, cursor)) => (
+                    i64::from(page),
+                    cursor
+                        .get("chunks_done")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(chunk_count),
+                ),
+                None => (page_count, chunk_count),
+            }
+        } else {
+            (page_count, chunk_count)
+        };
+        let errors = self
+            .finish_parse_domain(&mut tx, target, status, (page_count, chunk_count), failure)
             .await?;
-        self.store()
-            .append_audit(
-                &mut tx,
-                &store::AuditDraft {
-                    project_id: Some(target.project_id.0),
-                    actor_type: "SYSTEM".into(),
-                    actor_id: "systivra-worker".into(),
-                    action: "document.parse.cancelled".into(),
-                    target_type: Some("document".into()),
-                    target_id: Some(target.document_id.to_string()),
-                    input_digest: None,
-                    result: "CANCELLED".into(),
-                    detail: json!({
-                        "revision_id": target.revision_id,
-                        "parse_run_id": target.parse_run_id,
-                        "page_count": page_count,
-                        "chunk_count": chunk_count,
-                    }),
-                    trace_id: None,
-                },
-            )
+        let progress = json!({
+            "phase": phase, "files_done": page_count, "files_total": page_count,
+            "cells_done": 0, "cells_total": 0, "chunks_done": chunk_count,
+            "done": page_count, "total": page_count,
+        });
+        self.finish_claim_in(&mut tx, target.claim, status, errors, progress)
             .await?;
         store::commit(tx).await?;
-
-        let progress = json!({
-            "phase": "CANCELLED",
-            "files_done": page_count,
-            "files_total": page_count,
-            "cells_done": 0,
-            "cells_total": 0,
-            "chunks_done": chunk_count,
-            "done": page_count,
-            "total": page_count,
-        });
-        self.finish_job(
-            target.project_id,
-            target.job_id.0,
-            JobStatus::Cancelled,
-            Vec::new(),
-            progress,
-        )
-        .await?;
         Ok(())
+    }
+
+    /// Terminal queue recovery has already updated the locked row, but has not
+    /// committed. Finish domain state and audit in that same database transaction.
+    pub(crate) async fn finalize_recovered_parse(
+        &self,
+        tx: &mut store::Tx<'_>,
+        target: &ParseTarget,
+        job: &store::JobRow,
+    ) -> Result<(), AppError> {
+        let (status, failure) = if job.status == "CANCELLED" {
+            (JobStatus::Cancelled, None)
+        } else {
+            (
+                JobStatus::Failed,
+                Some(("WORKER_HEARTBEAT_LOST", "parse worker attempts exhausted")),
+            )
+        };
+        let (page, chunks) = self
+            .store()
+            .last_checkpoint(tx, target.job_id.0)
+            .await?
+            .map(|(page, cursor)| {
+                (
+                    i64::from(page),
+                    cursor
+                        .get("chunks_done")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                )
+            })
+            .unwrap_or_default();
+        self.finish_parse_domain(tx, target, status, (page, chunks), failure)
+            .await?;
+        Ok(())
+    }
+
+    async fn finish_parse_domain(
+        &self,
+        tx: &mut store::Tx<'_>,
+        target: &ParseTarget,
+        status: JobStatus,
+        (page_count, chunk_count): (i64, i64),
+        failure: Option<(&str, &str)>,
+    ) -> Result<Vec<contracts::JobErrorItem>, AppError> {
+        // The claim lock makes cancellation and completion mutually exclusive.
+        // Job, parse run, revision, and evidence status cannot disagree at commit.
+        let action = match status {
+            JobStatus::Succeeded => "document.parse.completed",
+            JobStatus::Cancelled => "document.parse.cancelled",
+            _ => "document.parse.failed",
+        };
+        let failure = if status == JobStatus::Failed {
+            failure
+        } else {
+            None
+        };
+        let errors: Vec<_> = failure
+            .into_iter()
+            .map(|(code, message)| contracts::JobErrorItem {
+                path: Some(target.object_key.clone()),
+                code: code.into(),
+                message: message.into(),
+            })
+            .collect();
+        let error = (!errors.is_empty()).then(|| json!(errors));
+        let stats = json!({"page_count": page_count, "chunk_count": chunk_count});
+        self.store()
+            .update_parse_run(
+                tx,
+                target.parse_run_id.0,
+                status.as_str(),
+                &stats,
+                error.as_ref(),
+            )
+            .await?;
+        if status == JobStatus::Succeeded {
+            self.store()
+                .mark_revision_parsed(tx, target.revision_id.0)
+                .await?;
+        }
+        self.store().append_audit(tx, &store::AuditDraft {
+            project_id: Some(target.project_id.0),
+            actor_type: "SYSTEM".into(),
+            actor_id: "systivra-worker".into(),
+            action: action.into(),
+            target_type: Some("document".into()),
+            target_id: Some(target.document_id.to_string()),
+            input_digest: None,
+            result: if status == JobStatus::Succeeded { "SUCCESS".into() } else { status.as_str().into() },
+            detail: json!({
+                "revision_id": target.revision_id, "parse_run_id": target.parse_run_id,
+                "page_count": page_count, "chunk_count": chunk_count,
+                "code": failure.map(|(code, _)| code), "message": failure.map(|(_, message)| message),
+            }),
+            trace_id: None,
+        }).await?;
+        Ok(errors)
     }
 
     pub async fn audit_parse_rejected(&self, job: &store::JobRow, message: &str) {

@@ -7,7 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const fixture = path.join(root, "tests/fixtures/walking_skeleton_100p.pdf");
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD to the disposable test account password.");
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, colorScheme: "dark" });
@@ -45,7 +46,7 @@ try {
 
   const searchRequests = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().includes("/knowledge/search")) {
+    if (request.method() === "POST" && request.url().includes("/retrieval:query")) {
       searchRequests.push(request.url());
     }
   });

@@ -6,6 +6,7 @@ mod office;
 pub mod pdf;
 pub mod pptx;
 pub mod project;
+mod scheduler;
 pub mod xlsx;
 
 pub use engine_code::{jsp, text};

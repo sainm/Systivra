@@ -16,6 +16,7 @@ const webBase = process.env.WEB_BASE ?? "http://localhost:15173";
 const CHECKS = [
   { name: "phase2", needs: "XLSX 設計書（Phase 2 受入で取り込む）" },
   { name: "phase2-revisions", needs: "" },
+  { name: "search-evidence", needs: "Chromium / CHROME_BIN" },
   { name: "phase3", needs: "" },
   { name: "phase3-ops", needs: "終了状態のグラフ再構築（BUILDING のままだと出ない）" },
   { name: "phase4", needs: "コード解析済みリポジトリ" },

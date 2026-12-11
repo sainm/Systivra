@@ -37,8 +37,4 @@ CREATE TABLE corpus.retrieval_stage (
 COMMENT ON COLUMN corpus.retrieval_stage.input_summary IS
     '原文ではなく要約（query の長さ・ハッシュ等）。trace は UI 表示用。';
 
--- 権限は API ロールに合わせる（既存の corpus テーブルと同じ扱い）。
-GRANT SELECT, INSERT ON corpus.retrieval_run TO systivra_app;
-GRANT SELECT, INSERT ON corpus.retrieval_stage TO systivra_app;
-GRANT SELECT ON corpus.retrieval_run TO systivra_scheduler;
-GRANT SELECT ON corpus.retrieval_stage TO systivra_scheduler;
+-- ロール権限は deployment/postgres/roles.sql で DDL 適用後に付与する。

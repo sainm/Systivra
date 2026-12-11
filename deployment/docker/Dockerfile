@@ -12,6 +12,7 @@ COPY crates/contracts/Cargo.toml    crates/contracts/Cargo.toml
 COPY crates/store/Cargo.toml        crates/store/Cargo.toml
 COPY crates/providers/Cargo.toml    crates/providers/Cargo.toml
 COPY crates/engine-rag/Cargo.toml   crates/engine-rag/Cargo.toml
+COPY crates/engine-retrieval/Cargo.toml crates/engine-retrieval/Cargo.toml
 COPY crates/engine-graph/Cargo.toml crates/engine-graph/Cargo.toml
 COPY crates/engine-code/Cargo.toml  crates/engine-code/Cargo.toml
 COPY crates/engine-impact/Cargo.toml crates/engine-impact/Cargo.toml
@@ -22,10 +23,10 @@ COPY crates/api/Cargo.toml          crates/api/Cargo.toml
 COPY crates/worker/Cargo.toml       crates/worker/Cargo.toml
 
 RUN mkdir -p crates/domain/src crates/contracts/src crates/store/src crates/providers/src \
-             crates/engine-rag/src crates/engine-graph/src crates/engine-code/src \
+             crates/engine-rag/src crates/engine-retrieval/src crates/engine-graph/src crates/engine-code/src \
              crates/engine-impact/src crates/engine-test/src crates/runtime/src \
              crates/app/src crates/api/src crates/worker/src \
- && for d in domain contracts store providers engine-rag engine-graph engine-code \
+ && for d in domain contracts store providers engine-rag engine-retrieval engine-graph engine-code \
              engine-impact engine-test runtime app; do \
       echo "" > crates/$d/src/lib.rs; \
     done \
@@ -33,17 +34,17 @@ RUN mkdir -p crates/domain/src crates/contracts/src crates/store/src crates/prov
  && echo "" > crates/api/src/lib.rs \
  && echo "fn main() {}" > crates/worker/src/main.rs \
  && echo "" > crates/worker/src/lib.rs \
- && cargo build --release --bin systivra-api --bin systivra-worker
+ && cargo build --locked --release --bin systivra-api --bin systivra-worker
 
 # 2) 実ソースで差し替えて再ビルド（上の層のキャッシュが効く）
 COPY crates ./crates
 RUN touch crates/*/src/lib.rs crates/*/src/main.rs \
- && cargo build --release --bin systivra-api --bin systivra-worker
+ && cargo build --locked --release --bin systivra-api --bin systivra-worker
 
 FROM debian:bookworm-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends fonts-noto-cjk \
+ && apt-get install -y --no-install-recommends ca-certificates fonts-noto-cjk \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /src/target/release/systivra-api    /usr/local/bin/systivra-api

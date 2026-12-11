@@ -4,7 +4,7 @@
 -- 「permission denied for schema core」で全 API が 500 になる。
 -- 冪等なので、マイグレーション追加のたびに再実行してよい。
 -- 存在する schema / 表にだけ適用する（corpus / code / graph_meta / test / ai / ops は
--- Phase 2 以降に増えるため）。
+-- Phase 2 以降に増えるため）。新しい検索表（035/036）もここで付与する。
 
 \set ON_ERROR_STOP on
 

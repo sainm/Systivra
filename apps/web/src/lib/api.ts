@@ -271,6 +271,13 @@ export function search(projectId: string, body: SearchRequest): Promise<SearchRe
   });
 }
 
+export function retrieve(
+  projectId: string,
+  body: import("./types").RetrievalRequest & { rerank?: boolean },
+): Promise<import("./types").RetrievalResponse> {
+  return request(`/projects/${projectId}/retrieval:query`, { method: "POST", body });
+}
+
 export function getEvidence(evidenceId: string): Promise<EvidenceResponse> {
   return request<EvidenceResponse>(`/evidence/${evidenceId}`);
 }

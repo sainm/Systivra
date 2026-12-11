@@ -9,6 +9,9 @@ pub type Tx<'a> = Transaction<'a, Postgres>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error("job claim lost (job {job_id}, attempt {attempt})")]
+    JobClaimLost { job_id: uuid::Uuid, attempt: i16 },
+
     #[error("database error: {0}")]
     Sqlx(#[from] sqlx::Error),
 
@@ -71,11 +74,22 @@ impl Store {
     /// `project_id` を渡してはならない**（`detail/04` §4.2）。
     pub async fn begin_scoped(&self, project: ProjectId) -> Result<Tx<'_>, StoreError> {
         let mut tx = self.pool.begin().await?;
+        self.scope_worker_transaction(&mut tx, project).await?;
+        Ok(tx)
+    }
+
+    /// Narrow a scheduler transaction to one project after taking a queue row lock.
+    /// Used to finish cross-project recovery under the same domain RLS as ingestion.
+    pub async fn scope_worker_transaction(
+        &self,
+        tx: &mut Tx<'_>,
+        project: ProjectId,
+    ) -> Result<(), StoreError> {
         sqlx::query("SELECT set_config('app.project_id', $1, true)")
             .bind(project.to_string())
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
-        Ok(tx)
+        Ok(())
     }
 
     /// ユーザーと（任意で）プロジェクトを設定したトランザクション。

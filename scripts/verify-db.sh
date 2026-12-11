@@ -37,24 +37,13 @@ no()  { printf '  \033[31mFAIL\033[0m %s\n' "$*"; FAIL=1; }
 psql -d postgres -q -c "CREATE DATABASE $DB;" || { say "一時 DB を作れません"; exit 1; }
 export PGDATABASE="$DB"
 
-say "== 適用 =="
-# 順序が重要：schema を作ってから権限を付ける。
-# **明示列挙しない。** 列挙は「追加し忘れ」を生む（実際 028 / 029 が漏れ、
-# CI がその表を作らないまま緑になっていた）。ファイル名順に全部流す。
-for migration in "$ROOT"/migrations/*.sql; do
-  psql -v ON_ERROR_STOP=1 -q -f "$migration"
-  ok "$(basename "$migration")"
-done
-# どのファイルを当てたか記録する（既存 DB を追いつかせるための台帳）。
-# 032 で表ができるので、記録は最後にまとめて行う。
-for migration in "$ROOT"/migrations/*.sql; do
-  psql -q -c "INSERT INTO core.schema_migration (filename)
-              VALUES ('$(basename "$migration")')
-              ON CONFLICT (filename) DO NOTHING;"
-done
-ok "schema_migration に $(ls "$ROOT"/migrations/*.sql | wc -l | tr -d ' ') 件を記録"
-psql -v ON_ERROR_STOP=1 -q -f "$ROOT/deployment/postgres/roles.sql"
+say "== 初回起動と同じ経路で適用 =="
+MIGRATIONS_DIR="$ROOT/migrations" "$ROOT/deployment/postgres/init/10-apply-migrations.sh"
+psql -X -v ON_ERROR_STOP=1 -q -f "$ROOT/deployment/postgres/roles.sql"
 ok "roles.sql（migrations の後）"
+recorded="$(psql -X -tAc "SELECT count(*) FROM core.schema_migration WHERE filename <> '000_baseline'")"
+expected="$(find "$ROOT/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
+[ "$recorded" = "$expected" ] && ok "schema_migration に $expected 件を記録" || no "マイグレーション記録数が一致しない"
 
 # scheduler は BYPASSRLS を使わず、方針で横断閲覧する（Azure でも動かすため）。
 n=$(psql -tAc "SELECT rolbypassrls FROM pg_roles WHERE rolname='systivra_scheduler';")

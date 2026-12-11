@@ -24,7 +24,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
 LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
+PASSWORD = os.environ.get("SYSTIVRA_PASSWORD")
 DB = os.environ.get("PGDATABASE", "systivra")
 VIEWER_ID = "44444444-4444-4444-8444-444444444444"
 REPORT: dict = {}
@@ -116,6 +116,8 @@ def reset() -> None:
 
 
 def main() -> int:
+    if not PASSWORD:
+        raise SystemExit("Set SYSTIVRA_PASSWORD to the disposable test account password.")
     reset()
     client = Client()
     login = client.must("POST", "/auth/login", {"login_id": LOGIN_ID, "password": PASSWORD})
@@ -355,6 +357,7 @@ def main() -> int:
     search_payload = mcp_call("knowledge_search", {"query": "UserService", "top_k": 3}, 9)
     assert search_payload["results"], search_payload
     assert search_payload["lexical_mode"], search_payload
+    assert search_payload["retrieval_id"] and search_payload["selected_strategy"], search_payload
 
     neighbor_id = graph_payload[0]["entity_id"]
     path_payload = mcp_call(

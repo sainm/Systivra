@@ -3259,6 +3259,7 @@ export interface components {
             filters?: components["schemas"]["SearchFilters"];
             graph?: components["schemas"]["GraphOptions"];
             query: string;
+            rerank?: boolean;
             /** Format: float */
             similarity_threshold?: number | null;
             strategy?: null | components["schemas"]["RetrievalStrategy"];

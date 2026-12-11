@@ -40,8 +40,8 @@ export function DocumentPage({
   const { did = "" } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [document, setDocument] = useState<DocumentDetail | null>(null);
-  const [revisions, setRevisions] = useState<RevisionSummary[]>([]);
+  const [loadedDocument, setDocument] = useState<DocumentDetail | null>(null);
+  const [loadedRevisions, setRevisions] = useState<RevisionSummary[]>([]);
   const [activating, setActivating] = useState("");
   const { loading, error, run: runLoad, setError } = useAsyncAction();
   const [job, setJob] = useState<JobResponse | null>(null);
@@ -50,11 +50,18 @@ export function DocumentPage({
   const [confirmTitle, setConfirmTitle] = useState("");
   const [deleteError, setDeleteError] = useState<unknown>(null);
 
+  const document = loadedDocument?.id === did ? loadedDocument : null;
+  const revisions = document ? loadedRevisions : [];
+  const revisionId = searchParams.get("revision") ?? "";
+  const revision = revisionId ? revisions.find((item) => item.id === revisionId) : document?.current_revision;
+  const viewingCurrent = revision?.id === document?.current_revision?.id;
   const quote = searchParams.get("quote") ?? "";
   const requestedPage = Number(searchParams.get("page") ?? "1");
-  const page = Number.isFinite(requestedPage) && requestedPage > 0 ? Math.floor(requestedPage) : 1;
-  const pageCount = document?.current_revision?.page_count ?? 1;
-  const mimeType = document?.current_revision?.mime_type ?? "";
+  const pageCount = Math.max(1, revision?.page_count ?? 1);
+  const page = Number.isFinite(requestedPage) && requestedPage > 0
+    ? Math.min(pageCount, Math.floor(requestedPage))
+    : 1;
+  const mimeType = revision?.mime_type ?? "";
   const isPdf = mimeType === "application/pdf";
   const unitLabel = isPdf
     ? t("document.pages")
@@ -145,8 +152,6 @@ export function DocumentPage({
     setSearchParams(next, { replace: true });
   }
 
-  const revision = document?.current_revision ?? null;
-
   return (
     <AppShell me={me} project={membership} active="documents" onLoggedOut={onLoggedOut}>
       <div className="page-head">
@@ -167,7 +172,7 @@ export function DocumentPage({
           ) : null}
         </div>
         <div className="actions">
-          {revision ? (
+          {revision && viewingCurrent ? (
             <Link
               className="btn"
               to={`/projects/${membership.project_id}/documents/${did}/explorer`}
@@ -175,7 +180,7 @@ export function DocumentPage({
               {t("document.explorer")}
             </Link>
           ) : null}
-          {revision ? (
+          {revision && viewingCurrent ? (
             <button
               className="btn"
               onClick={() => void runParse()}
@@ -278,7 +283,9 @@ export function DocumentPage({
       ) : !document ? (
         <div className="panel"><EmptyState title={t("error.title")} /></div>
       ) : !revision ? (
-        <div className="panel"><EmptyState title={t("document.noRevision")} /></div>
+        <div className="panel">
+          <EmptyState title={t(revisionId ? "document.requestedRevisionMissing" : "document.noRevision")} />
+        </div>
       ) : (
         <div className="split">
           <aside className="aside-stack">
@@ -355,18 +362,21 @@ export function DocumentPage({
                   </button>
                   {quote ? <span className="chip chip-accent">{t("search.quote")}</span> : null}
                 </div>
-                <PdfViewer documentId={did} page={page} quote={quote} />
+                <PdfViewer key={revision.id} documentId={did} revisionId={revision.id} page={page} quote={quote} />
               </>
             ) : (
               <div className="panel panel-body stack">
                 <span className="panel-title">{t("document.office")}</span>
                 <p className="muted" style={{ margin: 0 }}>{t("document.officeHint")}</p>
-                <Link
+                {quote ? <blockquote className="quote">{quote}</blockquote> : null}
+                <a
                   className="btn btn-primary"
-                  to={`/projects/${membership.project_id}/search`}
+                  href={documentRevisionContentUrl(did, revision.id)}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  {t("search.title")}
-                </Link>
+                  {t("document.revisionOriginal")}
+                </a>
               </div>
             )}
           </section>

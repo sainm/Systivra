@@ -560,3 +560,13 @@ CREATE TABLE corpus.retrieval_stage (
 | 迁移 | `migrations/034_chunk_relation.sql`、`035_retrieval_run.sql` |
 | MCP | `crates/mcp-server/src/main.rs`（新 crate） |
 | 评估 | `scripts/retrieval-eval.py` |
+
+### 範囲と根拠の整合（実装上の境界）
+
+- 召回・関係先の解決には、同一のプロジェクトと有効な文書範囲を使う。文書 ID、文書種別、業務領域、指定版は拡張でも適用する。版を指定した場合、別の版の候補を代用しない。指定がなければ現行 chunk のみを対象とする。
+- DOCX の章は同名見出しではなく、locator の paragraph/table 番号と親ノードから解決する。PDF は page、ordinal 形式は正規の SECTION トークンだけを照合する。該当しない locator は未対応として関係を推定しない。
+- CROSS_DOCUMENT の実行済み関係は 1 ホップ。より深い要求は `graph_depth_limited_to_one` と明示する。章グラフ側から出典を一意に取得できない場合、関係の証拠 ID を補作しない。
+- 類似度下限は初期候補のコサイン値に使う。RRF の融合値や、関係の信頼度とは比較しない。検索開始時点のベクトル候補に類似度がない候補は、下限指定時に除外する。
+
+同名の章を持つ実 DOCX の取込、方向、版・文書・業務領域の制限、根拠の引継ぎは
+`scripts/retrieval-scope-eval.py`（廃棄可能な PostgreSQL/API/worker 環境）で確認する。

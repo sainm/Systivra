@@ -139,18 +139,14 @@ db / api / worker / web を起動し、コンテナ経由の E2E まで通して
   / 影響分析（ENTITY / DIFF Draft）/ 問い合わせ（Q-01）/ テスト工学 /
   AI（Agent・MCP・Workflow）（ja / en / zh-CN）
 - テスト … `cargo test --workspace`、`clippy -D warnings`、`fmt --check`、OpenAPI 一致、
-  i18n キー一致、DB 検証、ブラウザ受入が緑
+  i18n キー一致、空 DB／既存 DB の移行、コンテナ起動を CI で確認する。最新結果は GitHub Actions を参照。
 
 ```bash
 cargo test --workspace
 ./scripts/check-compose.sh                            # compose の静的検査（デーモン不要）
 ./scripts/check-dockerfile.sh                         # Dockerfile / nginx の静的検査（デーモン不要）
-PGHOST=localhost ./scripts/verify-db.sh   # 空 DB に 001〜033 を適用して RLS / 分区 / graph / code / impact / test / ai / inquiry / sso / session / scim / 投影運用 / Enterprise 残件 / ジョブ取消を確認
-
-各 phase の受入表に書かれた `001〜0xx` や i18n キー数・ツール実行本数は、
-その phase を検証した時点の値（履歴）である。現行の `scripts/verify-db.sh` は
-**001〜033** を順に適用し、i18n は 626 キー。現行値は
-[`docs/phase7/acceptance.md`](docs/phase7/acceptance.md) の §1・§2 を正本とする。
+PGHOST=localhost ./scripts/verify-db.sh           # 空 DB に migrations/*.sql を適用し、権限・分区・ジョブ等を確認
+PGHOST=localhost ./scripts/verify-db-upgrade.sh   # 一時 DB で既存版からの移行と失敗時の巻き戻し
 cargo run -p api --bin openapi -- --check                 # 生成 spec とコミット済み spec の一致
 cd apps/web && npm ci && npm run check:i18n && npm run build
 python3 scripts/phase2-eval.py                            # 50 sheet 生成 → bulk → 60 問 + 30 セル領域
@@ -171,9 +167,13 @@ python3 scripts/phase6-runner-eval.py                     # SAMPLE 站点 + 100 
 SYSTIVRA_PDF_FONT=/path/to/NotoSansJP-Regular.ttf \
   python3 scripts/phase5-inquiry-eval.py                  # Q-01 SSE / 曖昧停止 / Markdown / PDF（要 API + worker）
 python3 scripts/retrieval-eval.py                         # Retrieval Engine Phase 2（並び一致・戦略・trace）
+# 専用のテスト DB と API / worker を用意してから実行する。
+# DOCX 章・過去版・関係根拠（専用のテスト認証情報を環境変数で事前に設定）
+# SYSTIVRA_TEST_LOGIN_ID / SYSTIVRA_TEST_PASSWORD
+SYSTIVRA_RETRIEVAL_TEST_DB=<test-db> python3 scripts/retrieval-scope-eval.py
 python3 scripts/rag-seed-doc-eval.py                      # 文書 → コード実体のシード解決（要 API + worker・cupsfilter）
 python3 scripts/phase6-test-eval.py                       # ルール / 派生 / 承認 / 環境ロック / 被覆 / 欠陥（要 API + worker）
-python3 scripts/phase7-eval.py                            # Agent / MCP 12 ツール / Workflow 承認 / 監査（要 API + worker）
+python3 scripts/phase7-eval.py                            # 要 API + worker と SYSTIVRA_PASSWORD（テスト利用者）
 python3 scripts/phase7-agent-loop-eval.py                 # ツール呼び出しループ（独立 DB + mock LLM。既存サービスに触れない）
 python3 scripts/job-cancel-eval.py                        # ジョブ / Agent run 取消（独立 DB + mock LLM + UI 1440/607）
 cargo test -p engine-test --test golden_phase6            # 合成 300 ルール → 900 組以上のデータ
@@ -192,17 +192,19 @@ cd apps/web && npm run check:ui:ontology                   # Ontology 編集（D
 cd apps/web && npm run check:ui:all                        # 全 UI 受入を順に実行（前提不足は SKIP と理由を表示）
 ```
 
+各 Phase の受入表にある適用済み版、i18n キー数、ツール数は当時の実測です。現行の DB は `migrations/`、API は `contracts/api/openapi.json`、i18n は `npm run check:i18n` を参照してください。
+
 ### ローカル起動
 
 ```bash
 # DB（pgvector が必要）
 createdb systivra
-./scripts/migrate-catchup.sh systivra     # 未適用のマイグレーションだけ当てる
-psql -d systivra -f deployment/postgres/roles.sql
+./scripts/migrate-catchup.sh systivra     # 未適用の DDL を適用し、ロールと権限を設定
 
-# 既に使っている DB を最新へ（作り直さずに追いつかせる）
-./scripts/migrate-catchup.sh systivra
-./scripts/seed-dev.sh          # alice / SystivraDemo1!（開発専用）
+# 既存 DB はバックアップ後、API と worker を停止して同じコマンドを実行。
+# 過去に適用台帳なしで作成した DB は、実際の適用履歴を確認した上で
+# --adopt-legacy-through=<確認した版> を指定。自動で適用済みにはしない。
+./scripts/seed-dev.sh          # 開発専用のサンプル利用者を登録
 
 # API（Vite の proxy 先は 18080）
 PORT=18080 DATABASE_URL=postgres://systivra_app@localhost:5432/systivra \
@@ -229,16 +231,34 @@ cd apps/web && npm run dev     # http://localhost:15173
 Azure の PG16 / PG15 どちらでも動く。
 
 ヘルスチェック：`curl -i localhost:18080/healthz`（DB 非依存）/ `readyz`（DB 依存）。
-`docker-compose.yml` は db + neo4j + api + worker + web。Docker がある環境では `docker compose up` で
-`http://localhost:3000` にログイン画面が出る（A-01 の条件付き項目。Neo4j 込みの構成は未検証）。
+Compose の既存ボリュームは自動更新しない。手順は [DB 移行](deployment/postgres/README.md) を参照。
+`docker-compose.yml` は db + neo4j + api + worker + web。初回は、保存先ディレクトリで
+Compose 用の秘密値を生成します（`.env` がない場合のみ）。
+
+```sh
+if [ ! -e .env ]; then
+  (umask 077; printf 'SESSION_SECRET=%s\nNEO4J_PASSWORD=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
+fi
+docker compose up --build
+```
+
+既存の `.env` にはこの二つの値を設定してください。既存 Neo4j ボリュームを
+再利用する場合は設定済みのパスワードを使用します。`.env` は Git に追加しません。
+起動後は `http://localhost:3000` を開きます（A-01 の条件付き項目。Neo4j 込みの構成は未検証）。
 
 ## 構成
 
 ```text
-crates/                    13 crate（domain / contracts / store / providers /
-                           engine-rag / engine-graph / engine-code / engine-impact /
-                           engine-test / runtime / app / api / worker）
-migrations/                001〜032（core / corpus / job_event / project_of / index_build / graph / code / impact / test / ai / inquiry / sso / session / scim / code repair / 投影運用 / Enterprise 残件 / ジョブ取消 / 適用済み台帳）
+crates/                    Rust workspace（web API / worker / 業務編成 / エンジン / 永続化）
+  api/                     HTTP、認証、OpenAPI
+  app/                     業務ユースケース、権限とトランザクションの調整
+  worker/                  ジョブ実行・スケジューラ・投影（独立プロセス）
+  engine-*/                検索・グラフ・コード・影響・テストの処理
+  domain, contracts/       ドメイン型、API 契約
+  store, providers/        PostgreSQL 永続化と外部システムの接続
+  runtime/                 実行環境の組み立て
+migrations/                DB 構造を番号順で適用する正本
 deployment/postgres/       roles.sql（3 ロール + 権限。冪等）
 deployment/docker/         API / worker の Dockerfile
 apps/web/                  Vite + React + Tailwind。Dockerfile は nginx 配信

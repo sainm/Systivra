@@ -42,5 +42,4 @@ CREATE INDEX chunk_relation_dst_idx
 COMMENT ON COLUMN corpus.chunk_relation.method IS
     'MANUAL=人が付けた / RULE=規則で推定 / IMPORTED=外部取り込み。自動抽出は未対応。';
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON corpus.chunk_relation TO systivra_app;
-GRANT SELECT ON corpus.chunk_relation TO systivra_scheduler;
+-- ロール権限は deployment/postgres/roles.sql で DDL 適用後に付与する。

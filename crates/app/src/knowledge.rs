@@ -14,6 +14,22 @@ use crate::auth::Authenticated;
 use crate::error::AppError;
 use crate::App;
 
+pub(crate) fn to_store_search_filter(
+    filters: &contracts::SearchFilters,
+    document_ids: &[domain::DocumentId],
+) -> store::SearchFilter {
+    store::SearchFilter {
+        doc_types: filters
+            .doc_types
+            .iter()
+            .map(|d| d.as_str().to_owned())
+            .collect(),
+        document_ids: document_ids.iter().map(|id| id.0).collect(),
+        business_domain: filters.business_domain.clone(),
+        revision_id: filters.revision_id.map(|r| r.0),
+    }
+}
+
 impl App {
     /// 索引ビルドで選べる埋め込みモデル。UI が名前を直書きしないための一覧。
     pub async fn embedding_models(
@@ -118,6 +134,17 @@ impl App {
         project: ProjectId,
         req: SearchRequest,
     ) -> Result<SearchResponse, AppError> {
+        self.search_scoped(auth, project, req, &[], None).await
+    }
+
+    pub(crate) async fn search_scoped(
+        &self,
+        auth: &Authenticated,
+        project: ProjectId,
+        req: SearchRequest,
+        document_ids: &[domain::DocumentId],
+        similarity_threshold: Option<f32>,
+    ) -> Result<SearchResponse, AppError> {
         let role = self
             .role_in(auth.user_id, project)
             .await?
@@ -146,16 +173,7 @@ impl App {
         }
         let strict_tsquery = engine_rag::strict_tsquery(query);
 
-        let filter = store::SearchFilter {
-            doc_types: req
-                .filters
-                .doc_types
-                .iter()
-                .map(|d| d.as_str().to_string())
-                .collect(),
-            business_domain: req.filters.business_domain.clone(),
-            revision_id: req.filters.revision_id.map(|r| r.0),
-        };
+        let filter = to_store_search_filter(&req.filters, document_ids);
         let started = Instant::now();
         let limit = req.top_k * 4;
         let mode = req.mode;
@@ -194,7 +212,7 @@ impl App {
             Vec::new()
         };
         exact_term_rank(query, &mut lexical);
-        let vector = if matches!(
+        let mut vector = if matches!(
             mode,
             contracts::SearchMode::Vector | contracts::SearchMode::Hybrid
         ) {
@@ -210,6 +228,14 @@ impl App {
             unique.insert(hit.chunk_id);
         }
         let total_candidates = unique.len() as i64;
+        let mut threshold_dropped = 0;
+        if let Some(threshold) = similarity_threshold {
+            // 閾値は融合値ではなく、ベクトル検索の余弦類似度に適用する。
+            vector.retain(|hit| hit.score >= f64::from(threshold));
+            let matched: HashSet<_> = vector.iter().map(|hit| hit.chunk_id).collect();
+            lexical.retain(|hit| matched.contains(&hit.chunk_id));
+            threshold_dropped = unique.len().saturating_sub(matched.len());
+        }
         let candidate_limit = if req.rerank {
             limit as usize
         } else {
@@ -261,6 +287,7 @@ impl App {
                         .collect(),
                     filters: json!({
                         "doc_types": filter.doc_types,
+                        "document_ids": filter.document_ids,
                         "business_domain": filter.business_domain,
                         "revision_id": filter.revision_id,
                     }),
@@ -278,6 +305,9 @@ impl App {
         store::commit(tx).await?;
 
         let mut degraded = vec!["embedding_local_fallback".to_string()];
+        if threshold_dropped > 0 {
+            degraded.push(format!("below_similarity_threshold:{threshold_dropped}"));
+        }
         if req.rerank {
             degraded.push("rerank_local_heuristic".into());
         }

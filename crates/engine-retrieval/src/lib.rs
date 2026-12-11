@@ -328,19 +328,22 @@ pub fn merge_expanded(
     let mut scored: Vec<(f64, ExpandedHit)> = Vec::new();
     let mut dropped_duplicate = 0usize;
     for hit in expanded {
-        if seen.contains(&hit.chunk_id) {
-            dropped_duplicate += 1;
-            continue;
-        }
         let seed_score = seed_scores
             .get(hit.from_chunk.as_str())
             .copied()
             .unwrap_or(0.5);
         let score = seed_score * decay.powi(hit.hop.saturating_sub(1) as i32) * hit.confidence;
-        seen.insert(hit.chunk_id.clone());
         scored.push((score, hit));
     }
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    scored.retain(|(_, hit)| {
+        if seen.insert(hit.chunk_id.clone()) {
+            true
+        } else {
+            dropped_duplicate += 1;
+            false
+        }
+    });
 
     let total = scored.len();
     let kept: Vec<ExpandedHit> = scored
@@ -412,11 +415,12 @@ mod graph_tests {
         let seeds = vec![("a".to_string(), 1.0)];
         let outcome = merge_expanded(
             &seeds,
-            vec![hit("x", "a", 1.0, 1), hit("x", "a", 0.9, 1)],
+            vec![hit("x", "a", 0.9, 1), hit("x", "a", 1.0, 1)],
             10,
             0.7,
         );
         assert_eq!(outcome.kept.len(), 1);
+        assert_eq!(outcome.kept[0].confidence, 1.0);
         assert_eq!(outcome.dropped_duplicate, 1);
     }
 }

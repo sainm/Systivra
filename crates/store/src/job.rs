@@ -28,6 +28,31 @@ pub struct JobRow {
     pub finished_at: Option<DateTime<Utc>>,
 }
 
+/// A monotonically increasing attempt is a fencing token for one job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobClaim {
+    pub id: Uuid,
+    pub attempt: i16,
+}
+
+impl JobRow {
+    pub fn claim(&self) -> JobClaim {
+        JobClaim {
+            id: self.id,
+            attempt: self.attempt,
+        }
+    }
+}
+
+impl JobClaim {
+    fn lost(self) -> StoreError {
+        StoreError::JobClaimLost {
+            job_id: self.id,
+            attempt: self.attempt,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct NewJob {
     pub project_id: Uuid,
@@ -153,43 +178,51 @@ impl Store {
         &self,
         tx: &mut Tx<'_>,
         stale_seconds: i64,
-    ) -> Result<(u64, u64), StoreError> {
+    ) -> Result<(u64, Vec<JobRow>), StoreError> {
         // 回収は**静かに状態を書き換えない**。`core.job_event` に残す。
         // これが無いと /jobs/{id}/events は「RUNNING で始まって終わる」だけで、
         // なぜ FAILED になったのか・なぜ再キューされたのかが後から追えない。
-        let failed: i64 = sqlx::query(
-            "WITH failed AS (
+        let terminal = sqlx::query(
+            "WITH terminal AS (
                 UPDATE core.job
-                   SET status = 'FAILED',
+                   SET status = CASE WHEN cancel_requested_at IS NOT NULL
+                                     THEN 'CANCELLED' ELSE 'FAILED' END,
                        finished_at = now(),
+                       progress = progress || jsonb_build_object('phase',
+                           CASE WHEN cancel_requested_at IS NOT NULL THEN 'CANCELLED'
+                                ELSE 'FAILED' END),
                        locked_by = NULL,
                        heartbeat_at = NULL,
-                       error = jsonb_build_object(
-                           'code', 'WORKER_HEARTBEAT_LOST',
-                           'detail', 'worker stopped heartbeating and attempts are exhausted'
-                       )
+                       error = CASE WHEN cancel_requested_at IS NOT NULL
+                           THEN jsonb_build_array(jsonb_build_object(
+                               'code', 'JOB_CANCELLED', 'message', 'cancelled by user'))
+                           ELSE jsonb_build_object(
+                               'code', 'WORKER_HEARTBEAT_LOST',
+                               'detail', 'worker stopped heartbeating and attempts are exhausted')
+                           END
                  WHERE status = 'RUNNING'
-                   AND attempt >= max_attempts
+                   AND (cancel_requested_at IS NOT NULL OR attempt >= max_attempts)
                    AND COALESCE(heartbeat_at, started_at, created_at)
                        < now() - make_interval(secs => $1)
-              RETURNING id, attempt, max_attempts
+              RETURNING id, project_id, kind, status, input, progress, attempt, max_attempts,
+                        error, created_at, started_at, finished_at
              ), events AS (
                 INSERT INTO core.job_event (job_id, event, data)
                 SELECT id, 'error', jsonb_build_object(
-                    'status', 'FAILED',
-                    'code', 'WORKER_HEARTBEAT_LOST',
-                    'reason', 'stalled_heartbeat',
+                    'status', status,
+                    'code', CASE WHEN status = 'CANCELLED' THEN 'JOB_CANCELLED'
+                                 ELSE 'WORKER_HEARTBEAT_LOST' END,
+                    'reason', CASE WHEN status = 'CANCELLED' THEN 'cancel_requested'
+                                   ELSE 'stalled_heartbeat' END,
                     'attempt', attempt,
                     'max_attempts', max_attempts
-                ) FROM failed
-              RETURNING job_id
+                ) FROM terminal
              )
-             SELECT count(*) AS n FROM events",
+             SELECT * FROM terminal",
         )
         .bind(stale_seconds as f64)
-        .fetch_one(&mut **tx)
-        .await?
-        .get("n");
+        .fetch_all(&mut **tx)
+        .await?;
 
         let requeued: i64 = sqlx::query(
             "WITH requeued AS (
@@ -218,7 +251,7 @@ impl Store {
         .await?
         .get("n");
 
-        Ok((requeued as u64, failed as u64))
+        Ok((requeued as u64, terminal.iter().map(job_row).collect()))
     }
 
     pub async fn claim_job(
@@ -261,37 +294,59 @@ impl Store {
         Ok(Some(job))
     }
 
-    pub async fn heartbeat(&self, tx: &mut Tx<'_>, job_id: Uuid) -> Result<(), StoreError> {
-        sqlx::query("UPDATE core.job SET heartbeat_at = now() WHERE id = $1")
-            .bind(job_id)
-            .execute(&mut **tx)
-            .await?;
+    /// Serialize domain writes against recovery and cancellation. A caller holding
+    /// this lock can use the returned cancellation decision in the same transaction.
+    pub async fn lock_job_claim(
+        &self,
+        tx: &mut Tx<'_>,
+        claim: JobClaim,
+    ) -> Result<bool, StoreError> {
+        let row = sqlx::query(
+            "SELECT cancel_requested_at IS NOT NULL AS cancelled FROM core.job
+             WHERE id = $1 AND project_id = core.current_project()
+               AND status = 'RUNNING' AND attempt = $2 AND locked_by IS NOT NULL
+             FOR UPDATE",
+        )
+        .bind(claim.id)
+        .bind(claim.attempt)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(|| claim.lost())?;
+        Ok(row.get("cancelled"))
+    }
+
+    pub async fn heartbeat(&self, tx: &mut Tx<'_>, claim: JobClaim) -> Result<(), StoreError> {
+        let updated = sqlx::query(
+            "UPDATE core.job SET heartbeat_at = clock_timestamp()
+             WHERE id = $1 AND project_id = core.current_project()
+               AND status = 'RUNNING' AND attempt = $2 AND locked_by IS NOT NULL",
+        )
+        .bind(claim.id)
+        .bind(claim.attempt)
+        .execute(&mut **tx)
+        .await?;
+        if updated.rows_affected() != 1 {
+            return Err(claim.lost());
+        }
         Ok(())
     }
 
     pub async fn update_progress(
         &self,
         tx: &mut Tx<'_>,
-        job_id: Uuid,
+        claim: JobClaim,
         progress: &Value,
         event: &str,
     ) -> Result<i64, StoreError> {
-        sqlx::query("UPDATE core.job SET progress = $2, heartbeat_at = now() WHERE id = $1")
-            .bind(job_id)
-            .bind(progress)
-            .execute(&mut **tx)
-            .await?;
-        let row = sqlx::query(
-            "INSERT INTO core.job_event (job_id, event, data)
-             VALUES ($1, $2, $3)
-             RETURNING id",
+        self.lock_job_claim(tx, claim).await?;
+        sqlx::query(
+            "UPDATE core.job SET progress = $2, heartbeat_at = clock_timestamp() WHERE id = $1",
         )
-        .bind(job_id)
-        .bind(event)
+        .bind(claim.id)
         .bind(progress)
-        .fetch_one(&mut **tx)
+        .execute(&mut **tx)
         .await?;
-        Ok(row.get("id"))
+        self.append_event(tx, claim.id, event, progress).await
     }
 
     pub async fn append_event(
@@ -371,24 +426,11 @@ impl Store {
     pub async fn finish_job(
         &self,
         tx: &mut Tx<'_>,
-        job_id: Uuid,
+        claim: JobClaim,
         completion: &JobCompletion<'_>,
     ) -> Result<i64, StoreError> {
-        let current = sqlx::query(
-            "SELECT status, cancel_requested_at FROM core.job WHERE id = $1 FOR UPDATE",
-        )
-        .bind(job_id)
-        .fetch_optional(&mut **tx)
-        .await?;
-        let Some(current) = current else {
-            return Ok(0);
-        };
-        if current.get::<String, _>("status") == "CANCELLED" {
-            return self.last_event_id(tx, job_id).await;
-        }
-        let cancelled = current
-            .get::<Option<DateTime<Utc>>, _>("cancel_requested_at")
-            .is_some();
+        let job_id = claim.id;
+        let cancelled = self.lock_job_claim(tx, claim).await? || completion.status == "CANCELLED";
         let cancel_error = json!([{"code": "JOB_CANCELLED", "message": "cancelled by user"}]);
         let cancel_data = json!({
             "status": "CANCELLED",
@@ -407,7 +449,8 @@ impl Store {
         };
         sqlx::query(
             "UPDATE core.job
-                SET status = $2, finished_at = now(), error = $3, progress = $4
+                SET status = $2, finished_at = now(), error = $3, progress = $4,
+                    locked_by = NULL, heartbeat_at = NULL
               WHERE id = $1",
         )
         .bind(job_id)
@@ -460,16 +503,17 @@ impl Store {
     pub async fn put_checkpoint(
         &self,
         tx: &mut Tx<'_>,
-        job_id: Uuid,
+        claim: JobClaim,
         seq: i32,
         cursor: &Value,
     ) -> Result<(), StoreError> {
+        self.lock_job_claim(tx, claim).await?;
         sqlx::query(
             "INSERT INTO core.job_checkpoint (job_id, seq, cursor)
              VALUES ($1, $2, $3)
              ON CONFLICT (job_id, seq) DO UPDATE SET cursor = EXCLUDED.cursor",
         )
-        .bind(job_id)
+        .bind(claim.id)
         .bind(seq)
         .bind(cursor)
         .execute(&mut **tx)

@@ -1,98 +1,92 @@
 #!/usr/bin/env bash
-# 既存 DB を最新マイグレーションへ追いつかせる。
-#
-#   ./scripts/migrate-catchup.sh systivra_phase6_verify
-#   PGHOST=... PGUSER=... ./scripts/migrate-catchup.sh mydb
-#
-# 何をするか:
-#   1. `core.schema_migration` が無ければ作る（`migrations/032`）。
-#      既存 DB（既に `core.project` がある）なら `000_baseline` を入れる。
-#   2. `migrations/*.sql` をファイル名順に見て、**記録が無いものだけ**当てる。
-#   3. 当てたものを 1 ファイル 1 行で記録する。
-#
-# 何をしないか:
-#   - 適用済みファイルの再実行（非冪等な ALTER があるため）。
-#   - 失敗の握り潰し（途中で落ちたらそのまま止まる）。
+# 管理者で既存 DB に未適用の DDL を適用し、権限を更新する。起動中の API/worker
+# と別の移行を止め、バックアップ取得後に実行すること。
 set -euo pipefail
 
 DB="${1:-}"
-if [ -z "$DB" ]; then
-  echo "usage: $0 <database>" >&2
+ADOPT="${2:-}"
+if [ -z "$DB" ] || [ "$#" -gt 2 ] ||
+   [[ -n "$ADOPT" && ! "$ADOPT" =~ ^--adopt-legacy-through=(031|033|035|036)$ ]]; then
+  echo "usage: $0 <database> [--adopt-legacy-through=031|033|035|036]" >&2
   exit 2
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MIGRATIONS="$ROOT/migrations"
-BASELINE_MAX="031"
+MIGRATIONS="${MIGRATIONS_DIR:-$ROOT/migrations}"
+export PGDATABASE="$DB"
 
-say() { printf '%s\n' "$*"; }
-
-applied() {
-  psql -d "$DB" -tAc "SELECT count(*) FROM core.schema_migration WHERE filename = '$1';"
-}
-
+psql_strict() { psql -X -v ON_ERROR_STOP=1 "$@"; }
+query() { psql_strict -tAc "$1"; }
+has_table() { [ "$(query "SELECT to_regclass('$1') IS NOT NULL;")" = t ]; }
 record() {
-  psql -d "$DB" -q -c "INSERT INTO core.schema_migration (filename) VALUES ('$1')
-                       ON CONFLICT (filename) DO NOTHING;"
+  psql_strict -q -v migration_name="$1" <<'SQL'
+INSERT INTO core.schema_migration (filename) VALUES (:'migration_name') ON CONFLICT DO NOTHING;
+SQL
+}
+applied() {
+  psql_strict -tA -v migration_name="$1" <<'SQL'
+SELECT EXISTS (SELECT 1 FROM core.schema_migration WHERE filename = :'migration_name');
+SQL
+}
+reject_legacy() {
+  echo "移行記録のない既存 DDL を検出しました。自動で再実行・適用済み扱いにはしません。" >&2
+  echo "バックアップと実際の適用履歴を確認し、最後まで適用済みの版を --adopt-legacy-through で指定してください。" >&2
+  exit 1
 }
 
-has_table() {
-  [ "$(psql -d "$DB" -tAc "SELECT to_regclass('$1') IS NOT NULL;")" = "t" ]
-}
+if ! has_table 'core.project'; then
+  [ -z "$ADOPT" ] || { echo "空 DB に既存版を採用できません。" >&2; exit 1; }
+  MIGRATIONS_DIR="$MIGRATIONS" "$ROOT/deployment/postgres/init/10-apply-migrations.sh"
+  psql_strict -q -1 -f "$ROOT/deployment/postgres/roles.sql"
+  exit 0
+fi
 
-applied_count=0
-skipped_count=0
-
-if ! has_table 'core.schema_migration'; then
-  if has_table 'core.project'; then
-    # 既存 DB。032 を当てて、001〜031 は「確認済み」として baseline で覆う。
-    psql -d "$DB" -v ON_ERROR_STOP=1 -q -f "$MIGRATIONS/032_schema_migration.sql"
-    # ループでもう一度当てないよう、ここで記録する。
-    record '032_schema_migration.sql'
-    applied_count=1
-    say "既存 DB と判定: 032 を適用し、001〜${BASELINE_MAX} は baseline として扱います。"
-    say "  ※ 心当たりが無い場合は scripts/verify-db.sh で作り直してください。"
-  else
-    # 空 DB に近い。001 から順に全部当てる（032 もループで当たる）。
-    say "新規 DB と判定: 001 から順に適用します。"
+# 従来の Compose init にはファイルの台帳記録がなかった。既存オブジェクトから
+# 完全な履歴を推測せず、運用者の明示確認と代表的な DDL の一致を要求する。
+has_033="$(query "SELECT EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'graph_meta' AND table_name = 'ontology_version' AND column_name = 'based_on');")"
+has_035="$(query "SELECT to_regclass('corpus.retrieval_run') IS NOT NULL AND to_regclass('corpus.retrieval_stage') IS NOT NULL;")"
+any_035="$(query "SELECT to_regclass('corpus.retrieval_run') IS NOT NULL OR to_regclass('corpus.retrieval_stage') IS NOT NULL;")"
+has_036="$(query "SELECT to_regclass('corpus.chunk_relation') IS NOT NULL;")"
+if [ -n "$ADOPT" ]; then
+  cutoff="${ADOPT#*=}"
+  has_031="$(query "SELECT to_regprocedure('core.request_job_cancel(uuid)') IS NOT NULL;")"
+  if [ "$has_031" != t ] ||
+     { [[ "$cutoff" < 033 ]] && [ "$has_033" = t ]; } ||
+     { [[ "$cutoff" > 031 ]] && [ "$has_033" != t ]; } ||
+     { [[ "$cutoff" < 035 ]] && [ "$any_035" = t ]; } ||
+     { [[ "$cutoff" > 033 ]] && [ "$has_035" != t ]; } ||
+     { [[ "$cutoff" < 036 ]] && [ "$has_036" = t ]; } ||
+     { [[ "$cutoff" = 036 ]] && [ "$has_036" != t ]; }; then
+    echo "指定した既存版 $cutoff と DB の DDL が一致しません。変更せず停止します。" >&2
+    exit 1
+  fi
+  psql_strict -q -1 -f "$MIGRATIONS/032_schema_migration.sql"
+  for migration in "$MIGRATIONS"/*.sql; do
+    name="$(basename "$migration")"
+    [[ "${name%%_*}" > "$cutoff" ]] || record "$name"
+  done
+  echo "運用者が確認した $cutoff までを記録しました。"
+else
+  has_table 'core.schema_migration' || reject_legacy
+  if { [ "$has_033" = t ] && [ "$(applied '033_ontology_based_on.sql')" != t ]; } ||
+     { [ "$any_035" = t ] && { [ "$has_035" != t ] || [ "$(applied '035_retrieval_run.sql')" != t ]; }; } ||
+     { [ "$has_036" = t ] && [ "$(applied '036_chunk_relation.sql')" != t ]; }; then
+    reject_legacy
   fi
 fi
 
-# 032 より前を当てた時点では記録表が無い。後でまとめて記録する。
-pending_record=()
+baseline="$(applied '000_baseline')"
 for migration in "$MIGRATIONS"/*.sql; do
   name="$(basename "$migration")"
   number="${name%%_*}"
-
-  if has_table 'core.schema_migration' && [ "$(applied "$name")" = "1" ]; then
-    skipped_count=$((skipped_count + 1))
+  if [ "$(applied "$name")" = t ] || { [ "$baseline" = t ] && [[ ! "$number" > 031 ]]; }; then
     continue
   fi
-
-  # baseline は 031 までを覆う。**032 以降は必ず個別に記録する**ので、
-  # ここで飛ばしてよいのは baseline より古いファイルだけ。
-  if has_table 'core.schema_migration' && [ "$(applied '000_baseline')" = "1" ] \
-     && [[ "$number" < "$BASELINE_MAX" || "$number" == "$BASELINE_MAX" ]]; then
-    skipped_count=$((skipped_count + 1))
-    continue
-  fi
-
-  say "適用: $name"
-  psql -d "$DB" -v ON_ERROR_STOP=1 -q -f "$migration"
-  if has_table 'core.schema_migration'; then
-    record "$name"
-  else
-    pending_record+=("$name")
-  fi
-  applied_count=$((applied_count + 1))
+  echo "適用: $name"
+  # DDL と台帳更新を同じトランザクションに置く。失敗時は両方ロールバックする。
+  psql_strict -q -1 -f "$migration" -v migration_name="$name" -f - <<'SQL'
+INSERT INTO core.schema_migration (filename) VALUES (:'migration_name');
+SQL
 done
-
-# 記録表ができた後に、それ以前に当てた分をまとめて記録する。
-if has_table 'core.schema_migration' && [ ${#pending_record[@]} -gt 0 ]; then
-  for name in "${pending_record[@]}"; do
-    record "$name"
-  done
-fi
-
-say ""
-say "適用 $applied_count 件 / スキップ $skipped_count 件"
+psql_strict -q -1 -f "$ROOT/deployment/postgres/roles.sql"
+echo "未適用のマイグレーションと権限設定を適用しました。"

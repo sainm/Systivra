@@ -10829,6 +10829,9 @@
           "query": {
             "type": "string"
           },
+          "rerank": {
+            "type": "boolean"
+          },
           "similarity_threshold": {
             "type": [
               "number",

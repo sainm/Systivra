@@ -110,6 +110,8 @@ pub struct RetrievalRequest {
     pub business_function_ids: Vec<String>,
     #[serde(default = "default_top_k")]
     pub top_k: i64,
+    #[serde(default = "default_rerank")]
+    pub rerank: bool,
     #[serde(default)]
     pub similarity_threshold: Option<f32>,
     #[serde(default)]
@@ -118,6 +120,10 @@ pub struct RetrievalRequest {
     pub context: ContextOptions,
     #[serde(default)]
     pub filters: SearchFilters,
+}
+
+fn default_rerank() -> bool {
+    true
 }
 
 fn default_top_k() -> i64 {
