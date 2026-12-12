@@ -6,7 +6,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const fixture = path.join(root, "tests/fixtures/walking_skeleton_100p.pdf");
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://127.0.0.1:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const context = await browser.newContext({
@@ -70,31 +71,31 @@ try {
   await firstResult.getByRole("button", { name: "根拠を表示" }).click();
   await page.locator("aside.drawer").getByText("PDF_PAGE_TEXT").waitFor().catch(() => {});
   await page.locator("aside.drawer").getByText("住所チェックの桁数と文字種").first().waitFor();
-  await page.screenshot({ path: "/tmp/systivra-search-1440.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-search-1440.png", fullPage: true });
 
   await page.locator("aside.drawer").getByRole("link", { name: "原文を開く" }).click();
   await page.waitForURL(/\/documents\/[0-9a-f-]+\?/);
   await page.locator("canvas").waitFor({ timeout: 30_000 });
   await page.locator(".pdf-highlight").first().waitFor({ timeout: 30_000 });
   const highlightCount = await page.locator(".pdf-highlight").count();
-  await page.screenshot({ path: "/tmp/systivra-document-1440.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-document-1440.png", fullPage: true });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
   await page.locator(".pdf-highlight").first().waitFor({ timeout: 30_000 });
-  await page.screenshot({ path: "/tmp/systivra-document-607.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-document-607.png", fullPage: true });
   await page.getByRole("link", { name: "ナレッジ検索" }).click();
   await page.waitForURL(/\/search$/);
   await page.fill('input[placeholder*="住所"]', "住所チェックの桁数と文字種");
   await page.getByRole("button", { name: "検索" }).click();
   await page.getByText("住所チェックの桁数と文字種").first().waitFor({ timeout: 30_000 });
-  await page.screenshot({ path: "/tmp/systivra-search-607.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-search-607.png", fullPage: true });
 
   console.log(JSON.stringify({ highlightCount, errors }, null, 2));
   if (highlightCount < 1 || errors.length > 0) process.exitCode = 1;
 } catch (error) {
   console.error(error);
-  await page.screenshot({ path: "/tmp/systivra-e2e-failure.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-e2e-failure.png", fullPage: true });
   console.error(JSON.stringify({ errors }, null, 2));
   process.exitCode = 1;
 } finally {

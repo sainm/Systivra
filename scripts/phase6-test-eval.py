@@ -3,7 +3,7 @@
 
 前提: 001〜015 と roles.sql を適用した DB、API、worker が起動済み。
 使い方:
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_phase6_verify \
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_phase6_verify \
     python3 scripts/phase6-test-eval.py
 
 Runner は未接続なので、実行結果は `executions:import` で `execution_source=IMPORTED`
@@ -24,9 +24,9 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18080")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18080")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
 DB = os.environ.get("PGDATABASE", "systivra")
 IMPACT_ID = "a6a6a6a6-a6a6-4a6a-8a6a-a6a6a6a6a6a6"
 

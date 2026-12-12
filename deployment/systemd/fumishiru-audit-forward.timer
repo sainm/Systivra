@@ -1,5 +1,5 @@
 [Unit]
-Description=Forward Systivra audit logs every 5 minutes
+Description=Forward Fumishiru audit logs every 5 minutes
 
 [Timer]
 OnBootSec=2min

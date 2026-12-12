@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Deterministic Phase 4 SAMPLE source. The API path input expects this location
-# to be relative to SYSTIVRA_DATA_DIR.
+# to be relative to FUMISHIRU_DATA_DIR.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA_DIR="${SYSTIVRA_DATA_DIR:-$ROOT/data}"
+DATA_DIR="${FUMISHIRU_DATA_DIR:-${SYSTIVRA_DATA_DIR:-$ROOT/data}}"
 BASE="$DATA_DIR/repositories/phase4-sample"
 NEXT="$DATA_DIR/repositories/phase4-sample-v2"
 

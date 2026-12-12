@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.systivra.backup</string>
+  <string>com.fumishiru.backup</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd /opt/systivra &amp;&amp; set -a &amp;&amp; . /etc/systivra/backup.env &amp;&amp; ./scripts/backup.sh</string>
+    <string>cd /opt/fumishiru &amp;&amp; set -a &amp;&amp; . /etc/fumishiru/backup.env &amp;&amp; ./scripts/backup.sh</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>
@@ -18,8 +18,8 @@
     <integer>0</integer>
   </dict>
   <key>StandardOutPath</key>
-  <string>/var/log/systivra-backup.log</string>
+  <string>/var/log/fumishiru-backup.log</string>
   <key>StandardErrorPath</key>
-  <string>/var/log/systivra-backup.log</string>
+  <string>/var/log/fumishiru-backup.log</string>
 </dict>
 </plist>

@@ -1,5 +1,5 @@
 {
-  "app.name": "Systivra",
+  "app.name": "Fumishiru",
   "app.tagline": "Evidence-backed change impact analysis",
   "nav.workspace": "Workspace",
   "nav.projects": "Projects",
@@ -224,7 +224,7 @@
   "code.syncing": "Syncing…",
   "code.analyze": "Run analysis",
   "code.analyzing": "Analyzing…",
-  "code.pathHint": "Example: data/repositories/phase4-sample. The API only reads beneath SYSTIVRA_DATA_DIR.",
+  "code.pathHint": "Example: data/repositories/phase4-sample. The API only reads beneath FUMISHIRU_DATA_DIR.",
   "code.revisions": "Code revisions",
   "code.noRevisions": "No code revisions yet.",
   "code.syncHint": "Register a repository and synchronize a revision.",

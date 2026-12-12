@@ -71,9 +71,14 @@ try {
     return route.fulfill({ status: 500, json: { code: "UNEXPECTED_TEST_ROUTE", detail: pathname } });
   });
 
+  // Rebranding preserves the user's existing locale and uses the new preference key.
+  await page.addInitScript(() => localStorage.setItem("systivra.lang", "en"));
   const search = base + "/projects/" + pid + "/search";
   await page.goto(search + "?q=condition&revision=" + latestId);
   await page.locator(".result-card", { hasText: quote(latestId) }).waitFor();
+  assert.equal(await page.title(), "Fumishiru");
+  assert.equal(await page.locator(".brand-name").textContent(), "Fumishiru");
+  assert.equal(await page.evaluate(() => localStorage.getItem("fumishiru.lang")), "en");
 
   // Update the search revision on an already-mounted SearchPage.
   await page.evaluate((url) => {

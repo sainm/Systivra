@@ -10,6 +10,9 @@
 
 set -euo pipefail
 
+export SEED_PASSWORD="${SEED_PASSWORD:?Set SEED_PASSWORD for the restored development account}"
+: "${NEO4J_PASSWORD:?Set NEO4J_PASSWORD for the isolated restore environment}"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_ROOT="${BACKUP_ROOT:-$ROOT/backups}"
 BACKUP_DIR="${1:-$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)}"
@@ -19,7 +22,7 @@ TABLES="$ROOT/scripts/backup-tables.txt"
 DB="systivra_restore_$$"
 PORT="${RESTORE_API_PORT:-18091}"
 KEEP="${KEEP:-0}"
-DATA_TMP="$(mktemp -d /tmp/systivra-restore-data.XXXXXX)"
+DATA_TMP="$(mktemp -d /tmp/fumishiru-restore-data.XXXXXX)"
 API_PID=""
 FAIL=0
 LOG="$ROOT/data/phase8/restore-drill.log"
@@ -76,7 +79,7 @@ psql -d "$DB" -q -c "UPDATE core.session SET revoked_at = now() WHERE revoked_at
 ok "pg_restore + roles.sql（復元後は全セッションを失効）"
 
 say "== counts =="
-python3 - "$MANIFEST" <<'PY' > /tmp/systivra-expected-counts.tsv
+python3 - "$MANIFEST" <<'PY' > /tmp/fumishiru-expected-counts.tsv
 import json, sys
 manifest = json.load(open(sys.argv[1]))
 for table, count in manifest["table_counts"].items():
@@ -89,10 +92,10 @@ while IFS=$'\t' read -r table expected; do
   else
     no "$table expected=$expected actual=$actual"
   fi
-done < /tmp/systivra-expected-counts.tsv
+done < /tmp/fumishiru-expected-counts.tsv
 
 say "== content hashes =="
-python3 - "$MANIFEST" <<'PY' > /tmp/systivra-expected-hashes.tsv
+python3 - "$MANIFEST" <<'PY' > /tmp/fumishiru-expected-hashes.tsv
 import json, sys
 manifest = json.load(open(sys.argv[1]))
 for table, digest in manifest["content_hashes"].items():
@@ -105,7 +108,7 @@ while IFS=$'\t' read -r table expected; do
   else
     no "$table hash expected=$expected actual=$actual"
   fi
-done < /tmp/systivra-expected-hashes.tsv
+done < /tmp/fumishiru-expected-hashes.tsv
 
 say "== RLS / scope =="
 PID=$(psql -d "$DB" -Atc "SELECT id FROM core.project ORDER BY code LIMIT 1;" | tr -d ' ')
@@ -143,14 +146,14 @@ fi
 say "== graph rebuild =="
 DATABASE_URL="postgres://systivra_app@localhost:5432/$DB" \
 PORT="$PORT" \
-SESSION_SECRET=0123456789abcdef0123456789abcdef \
+SESSION_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')" \
 SESSION_COOKIE_SECURE=false \
 PUBLIC_BASE_URL="http://127.0.0.1:$PORT" \
-SYSTIVRA_DATA_DIR="$DATA_TMP" \
+FUMISHIRU_DATA_DIR="$DATA_TMP" \
 NEO4J_URI="${NEO4J_URI:-bolt://localhost:7687}" \
 NEO4J_USER="${NEO4J_USER:-neo4j}" \
-NEO4J_PASSWORD="${NEO4J_PASSWORD:-neo4j}" \
-"$ROOT/target/debug/systivra-api" > /tmp/systivra-restore-api.log 2>&1 &
+NEO4J_PASSWORD="$NEO4J_PASSWORD" \
+"$ROOT/target/debug/fumishiru-api" > /tmp/fumishiru-restore-api.log 2>&1 &
 API_PID=$!
 
 for _ in $(seq 1 50); do
@@ -158,29 +161,29 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 
-COOKIE="$(mktemp /tmp/systivra-restore-cookie.XXXXXX)"
-LOGIN=$(curl -s -o /tmp/systivra-restore-login.json -w '%{http_code}' \
+COOKIE="$(mktemp /tmp/fumishiru-restore-cookie.XXXXXX)"
+LOGIN=$(python3 -c 'import json, os; print(json.dumps({"login_id": "alice", "password": os.environ["SEED_PASSWORD"]}))' | curl -s -o /tmp/fumishiru-restore-login.json -w '%{http_code}' \
   -c "$COOKIE" -H 'Content-Type: application/json' \
-  -d "{\"login_id\":\"alice\",\"password\":\"${SEED_PASSWORD:-SystivraDemo1!}\"}" \
+  --data-binary @- \
   "http://127.0.0.1:$PORT/api/v1/auth/login" || true)
 [ "$LOGIN" = "200" ] && ok "復元 DB のユーザーでログイン" || no "復元 DB のログイン（$LOGIN）"
 
 if [ "${CLEAN_ROOM:-0}" = "1" ]; then
   cypher-shell -a "${NEO4J_URI:-bolt://localhost:7687}" \
-    -u "${NEO4J_USER:-neo4j}" -p "${NEO4J_PASSWORD:-neo4j}" \
+    -u "${NEO4J_USER:-neo4j}" -p "$NEO4J_PASSWORD" \
     "MATCH (n {project_id: '$PID'}) DETACH DELETE n" >/dev/null
   remaining=$(cypher-shell -a "${NEO4J_URI:-bolt://localhost:7687}" \
-    -u "${NEO4J_USER:-neo4j}" -p "${NEO4J_PASSWORD:-neo4j}" \
+    -u "${NEO4J_USER:-neo4j}" -p "$NEO4J_PASSWORD" \
     --format plain "MATCH (n {project_id: '$PID'}) RETURN count(n)" | tail -1 | tr -d ' ')
   [ "$remaining" = "0" ] && ok "Neo4j のプロジェクト投影を空にした" || no "Neo4j に $remaining ノードが残る"
 fi
 
-REBUILD=$(curl -s -o /tmp/systivra-restore-rebuild.json -w '%{http_code}' \
+REBUILD=$(curl -s -o /tmp/fumishiru-restore-rebuild.json -w '%{http_code}' \
   -b "$COOKIE" -X POST "http://127.0.0.1:$PORT/api/v1/projects/$PID/graph/rebuild" || true)
 [ "$REBUILD" = "200" ] && ok "graph rebuild が 200" || no "graph rebuild（$REBUILD）"
 
 STATS=$(curl -s -b "$COOKIE" "http://127.0.0.1:$PORT/api/v1/projects/$PID/graph/stats" || true)
-printf '%s' "$STATS" > /tmp/systivra-restore-stats.json
+printf '%s' "$STATS" > /tmp/fumishiru-restore-stats.json
 DRIFT=$(printf '%s' "$STATS" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("drift_rate", 1))' 2>/dev/null || echo 1)
 PGN=$(printf '%s' "$STATS" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("pg_nodes", -1))' 2>/dev/null || echo -1)
 NEON=$(printf '%s' "$STATS" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("neo4j_nodes", -2))' 2>/dev/null || echo -2)

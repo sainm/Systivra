@@ -31,7 +31,7 @@ async-stream = "0.3.6"
 utoipa = { version = "5.5.0", features = ["uuid", "chrono", "axum_extras"] }
 
 [[bin]]
-name = "systivra-api"
+name = "fumishiru-api"
 path = "src/main.rs"
 
 [lib]

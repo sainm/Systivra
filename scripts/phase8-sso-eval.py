@@ -5,11 +5,12 @@ Starts a local mock IdP and two API processes (SSO enabled / disabled),
 runs the authorization-code + PKCE flow, checks audit rows and the negative
 paths, and writes data/phase8/sso-report.json.
 
-Prerequisites: psql, openssl, target/debug/systivra-api, a seeded project.
+Prerequisites: psql, openssl, target/debug/fumishiru-api, a seeded project.
 """
 
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -20,7 +21,7 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-API_BIN = ROOT / "target/debug/systivra-api"
+API_BIN = ROOT / "target/debug/fumishiru-api"
 DB = os.environ.get("PGDATABASE", "systivra")
 PGHOST = os.environ.get("PGHOST", "localhost")
 PGUSER = os.environ.get("PGUSER", os.environ.get("USER", "postgres"))
@@ -29,13 +30,15 @@ NO_OIDC_PORT = int(os.environ.get("SSO_NO_OIDC_PORT", "18090"))
 IDP_PORT = int(os.environ.get("SSO_IDP_PORT", "11540"))
 ISSUER = f"http://localhost:{IDP_PORT}"
 CLIENT_ID = "systivra-eval"
-CLIENT_SECRET = "eval-secret"
+CLIENT_SECRET = secrets.token_urlsafe(32)
+SCIM_TEST_TOKEN = secrets.token_urlsafe(32)
+INVALID_TEST_PASSWORD = secrets.token_urlsafe(32)
 SUBJECT = "sso-eval-subject"
 USER_ID = os.environ.get(
     "SSO_EVAL_USER_ID", "44444444-4444-4444-8444-444444444444"
 )
-PASSWORD = os.environ.get("SSO_EVAL_PASSWORD", "SystivraDemo1!")
-KEY_DIR = os.environ.get("SSO_IDP_KEY_DIR", "/tmp/systivra-idp-keys")
+PASSWORD = os.environ["SSO_EVAL_PASSWORD"]
+KEY_DIR = os.environ.get("SSO_IDP_KEY_DIR", "/tmp/fumishiru-idp-keys")
 DATA_DIR = ROOT / "data" / "phase8"
 COOKIES = {}
 REPORT = {"checks": [], "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -142,16 +145,16 @@ def start_api(port, oidc=True, rate_capacity=None, rate_refill=None, backend=Non
         os.environ,
         DATABASE_URL=f"postgres://systivra_app@{PGHOST}:5432/{DB}",
         PORT=str(port),
-        SESSION_SECRET="0123456789abcdef0123456789abcdef",
+        SESSION_SECRET=secrets.token_hex(32),
         SESSION_COOKIE_SECURE="false",
         PUBLIC_BASE_URL=f"http://127.0.0.1:{port}",
-        SYSTIVRA_DATA_DIR=str(ROOT / "data"),
+        FUMISHIRU_DATA_DIR=str(ROOT / "data"),
         NEO4J_DISABLED="1",
     )
     if oidc:
         env.update(
             SESSION_IDLE_MINUTES="60",
-            SCIM_BEARER_TOKEN="scim-eval-token",
+            SCIM_BEARER_TOKEN=SCIM_TEST_TOKEN,
             OIDC_ISSUER=ISSUER,
             OIDC_CLIENT_ID=CLIENT_ID,
             OIDC_CLIENT_SECRET=CLIENT_SECRET,
@@ -168,7 +171,7 @@ def start_api(port, oidc=True, rate_capacity=None, rate_refill=None, backend=Non
         env["AUTH_RATE_LIMIT_REFILL_PER_MIN"] = str(rate_refill)
     if backend is not None:
         env["AUTH_RATE_LIMIT_BACKEND"] = backend
-    log = open(f"/tmp/systivra-sso-api-{port}.log", "w")
+    log = open(f"/tmp/fumishiru-sso-api-{port}.log", "w")
     proc = subprocess.Popen(
         [str(API_BIN)], env=env, stdout=log, stderr=subprocess.STDOUT
     )
@@ -282,7 +285,7 @@ def main():
 
         status, _, _ = http("GET", f"http://127.0.0.1:{API_PORT}/scim/v2/Users")
         check("SCIM は Bearer 無しで 401", status == 401, str(status))
-        scim_headers = {"Authorization": "Bearer scim-eval-token"}
+        scim_headers = {"Authorization": f"Bearer {SCIM_TEST_TOKEN}"}
         status, _, raw = http(
             "GET",
             f"http://127.0.0.1:{API_PORT}/scim/v2/Users",
@@ -822,7 +825,7 @@ def main():
         last_headers = None
         for _ in range(5):
             body = json.dumps(
-                {"login_id": "alice", "password": "wrong-password"}
+                {"login_id": "alice", "password": INVALID_TEST_PASSWORD}
             ).encode()
             last_status, last_headers, _ = http(
                 "POST",
@@ -845,7 +848,7 @@ def main():
             shared_b = start_api(
                 18102, oidc=False, rate_capacity=6, rate_refill=1, backend="pg"
             )
-            body = json.dumps({"login_id": "alice", "password": "wrong-password"}).encode()
+            body = json.dumps({"login_id": "alice", "password": INVALID_TEST_PASSWORD}).encode()
             results = []
             for port in (18101, 18101, 18101, 18102, 18102, 18102):
                 results.append(

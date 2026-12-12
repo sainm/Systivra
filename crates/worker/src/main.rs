@@ -17,7 +17,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or(2),
     );
 
-    tracing::info!("systivra-worker starting");
+    tracing::info!("fumishiru-worker starting");
     let mut ticker = tokio::time::interval(interval);
     let mut last_session_cleanup = std::time::Instant::now();
     let mut last_artifact_cleanup = std::time::Instant::now()
@@ -155,7 +155,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn init_tracing() {
     use tracing_subscriber::{fmt, EnvFilter};
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,systivra_worker=debug"));
+        .unwrap_or_else(|_| EnvFilter::new("info,fumishiru_worker=debug"));
     fmt().with_env_filter(filter).with_target(true).init();
 }
 

@@ -172,7 +172,7 @@ impl App {
 
     pub async fn claim_next_job(&self) -> Result<Option<store::JobRow>, AppError> {
         let mut tx = self.store().begin_unscoped().await?;
-        let job = self.store().claim_job(&mut tx, "systivra-worker").await?;
+        let job = self.store().claim_job(&mut tx, "fumishiru-worker").await?;
         store::commit(tx).await?;
         Ok(job)
     }
@@ -377,7 +377,7 @@ impl App {
                 &store::AuditDraft {
                     project_id: Some(project.0),
                     actor_type: "SYSTEM".into(),
-                    actor_id: "systivra-worker".into(),
+                    actor_id: "fumishiru-worker".into(),
                     action: action.into(),
                     target_type: Some(target_type.into()),
                     target_id: Some(target_id.into()),

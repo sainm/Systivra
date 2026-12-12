@@ -1,5 +1,5 @@
 {
-  "app.name": "Systivra",
+  "app.name": "Fumishiru",
   "app.tagline": "以证据串联的变更影响分析平台",
   "nav.workspace": "工作区",
   "nav.projects": "项目",
@@ -224,7 +224,7 @@
   "code.syncing": "同步中…",
   "code.analyze": "执行分析",
   "code.analyzing": "分析中…",
-  "code.pathHint": "示例：data/repositories/phase4-sample。API 只能读取 SYSTIVRA_DATA_DIR 下的目录。",
+  "code.pathHint": "示例：data/repositories/phase4-sample。API 只能读取 FUMISHIRU_DATA_DIR 下的目录。",
   "code.revisions": "代码版本",
   "code.noRevisions": "尚无代码版本。",
   "code.syncHint": "请注册仓库并同步版本。",

@@ -15,7 +15,7 @@ const LINES_PER_PAGE: usize = 52;
 pub fn render_text_pdf(title: &str, text: &str) -> Result<Vec<u8>, AppError> {
     let font_path = pdf_font_path().ok_or_else(|| {
         AppError::CapabilityUnsupported(
-            "PDF 日本語フォントがありません。SYSTIVRA_PDF_FONT を設定してください".into(),
+            "PDF 日本語フォントがありません。FUMISHIRU_PDF_FONT を設定してください".into(),
         )
     })?;
     let mut font = File::open(&font_path).map_err(|error| {
@@ -47,7 +47,7 @@ pub fn render_text_pdf(title: &str, text: &str) -> Result<Vec<u8>, AppError> {
 }
 
 fn pdf_font_path() -> Option<PathBuf> {
-    let configured = std::env::var_os("SYSTIVRA_PDF_FONT").map(PathBuf::from);
+    let configured = crate::branded_path("FUMISHIRU_PDF_FONT", "SYSTIVRA_PDF_FONT");
     configure_or_default(configured)
 }
 

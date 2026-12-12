@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${PGDATABASE:-systivra}"
-PASSWORD="${SEED_PASSWORD:-SystivraDemo1!}"
+PASSWORD="${SEED_PASSWORD:?Set SEED_PASSWORD for the development account}"
 
 export PATH="$HOME/.cargo/bin:$PATH"
 HASH="$(cd "$ROOT" && cargo run -q -p app --example hash_password -- "$PASSWORD")"

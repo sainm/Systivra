@@ -13,7 +13,7 @@
 専用の空 DB をマイグレーションし、通常の scheduler と API の接続ユーザーで実行する。試験は全 RUNNING ジョブを人工的に期限切れとして確認するため、稼働中の DB を指定しないこと。
 
 ```sh
-SYSTIVRA_JOB_TEST_DATABASE_URL=postgres://systivra_scheduler@127.0.0.1:5432/worker_lease_test \
-SYSTIVRA_JOB_TEST_APP_DATABASE_URL=postgres://systivra_app@127.0.0.1:5432/worker_lease_test \
+FUMISHIRU_JOB_TEST_DATABASE_URL=postgres://systivra_scheduler@127.0.0.1:5432/worker_lease_test \
+FUMISHIRU_JOB_TEST_APP_DATABASE_URL=postgres://systivra_app@127.0.0.1:5432/worker_lease_test \
   cargo test -p app --test worker_claim -- --ignored
 ```

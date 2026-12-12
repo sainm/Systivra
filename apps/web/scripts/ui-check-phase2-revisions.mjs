@@ -4,7 +4,8 @@ import { chromium } from "playwright-core";
 
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15200";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 const report = JSON.parse(
   fs.readFileSync(new URL("../../../data/phase2-revision/report.json", import.meta.url), "utf8"),
 );
@@ -61,12 +62,12 @@ try {
   assert.equal(currentRow, 1, "exactly one CURRENT row after activation");
 
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: "/tmp/systivra-phase2-revisions-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase2-revisions-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
   await page.locator(".revision-row").first().waitFor();
-  await page.screenshot({ path: "/tmp/systivra-phase2-revisions-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase2-revisions-607.png", fullPage: false });
 
   console.log(JSON.stringify({ rows, currentRow, errors }));
   assert.equal(errors.length, 0, errors.join("\n"));

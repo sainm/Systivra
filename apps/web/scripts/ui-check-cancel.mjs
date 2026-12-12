@@ -3,7 +3,8 @@ import { chromium } from "playwright-core";
 
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 const docTitle = process.env.DOC_TITLE;
 const question = process.env.QUESTION ?? `MOCK_SLOW_HEARTBEAT UI-CANCEL-${Date.now()} 状態を要約して`;
 assert.ok(docTitle, "DOC_TITLE is required");
@@ -45,10 +46,10 @@ try {
   await cancelledBadge.waitFor({ timeout: 60_000 });
   const docBadge = await cancelledBadge.innerText();
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: "/tmp/systivra-cancel-doc-1440.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-cancel-doc-1440.png", fullPage: true });
   await page.setViewportSize({ width: 607, height: 900 });
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/tmp/systivra-cancel-doc-607.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-cancel-doc-607.png", fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await page.getByRole("link", { name: "AI", exact: true }).click();
@@ -70,10 +71,10 @@ try {
   await runRow.getByRole("button", { name: "取消" }).click();
   await runRow.locator("td").nth(1).filter({ hasText: "CANCELLED" }).waitFor({ timeout: 30_000 });
   const runStatus = (await runRow.locator("td").nth(1).innerText()).trim();
-  await page.screenshot({ path: "/tmp/systivra-cancel-ai-1440.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-cancel-ai-1440.png", fullPage: true });
   await page.setViewportSize({ width: 607, height: 900 });
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/tmp/systivra-cancel-ai-607.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-cancel-ai-607.png", fullPage: true });
 
   console.log(JSON.stringify({ docBadge, runStatus, errors }));
   assert.equal(errors.length, 0, errors.join("\n"));

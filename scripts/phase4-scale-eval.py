@@ -17,11 +17,11 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18093")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
-PROJECT_ID = os.environ.get("SYSTIVRA_PROJECT_ID")
-DATA_DIR = pathlib.Path(os.environ.get("SYSTIVRA_DATA_DIR", ROOT / "data"))
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18093")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
+PROJECT_ID = os.environ.get("FUMISHIRU_PROJECT_ID")
+DATA_DIR = pathlib.Path(os.environ.get("FUMISHIRU_DATA_DIR", ROOT / "data"))
 FILES = int(os.environ.get("PHASE4_SCALE_FILES", "13000"))
 TAG = os.environ.get("PHASE4_SCALE_TAG", f"scale-{int(time.time())}")
 REPO = DATA_DIR / "repositories" / f"phase4-{TAG}"

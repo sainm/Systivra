@@ -639,7 +639,7 @@ fn initialize_params() -> Value {
     json!({
         "protocolVersion": "2024-11-05",
         "capabilities": {},
-        "clientInfo": {"name": "systivra", "version": "0.1.0"}
+        "clientInfo": {"name": "fumishiru", "version": "0.1.0"}
     })
 }
 

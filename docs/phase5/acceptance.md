@@ -121,8 +121,8 @@ DIFF seeds:
 - 607px で seed 入力が 1 列へ縦積み。
 - unified diff 入力、変更行、DRAFT、risk factors、path、evidence quote / locator、
   Markdown / PDF ダウンロードを表示。
-- スクリーンショット: `/tmp/systivra-phase5-impact-1440.png`、
-  `/tmp/systivra-phase5-impact-607.png`。
+- スクリーンショット: `/tmp/fumishiru-phase5-impact-1440.png`、
+  `/tmp/fumishiru-phase5-impact-607.png`。
 
 ### 2.3 20変更 Golden set
 
@@ -202,14 +202,14 @@ hub として展開を打ち切り、性能 chain は depth 0〜5 の 6 層を�
   `GET /impacts/{iid}/report.md`。`text/markdown` + `Content-Disposition`、
   見出し・表・証拠・降格を含む。AI 叙述がある場合は「## AI の要約（INFERRED）」を
   先頭に置き、数値・証拠は下の表が正であると明記する。画面からはダウンロードボタン。
-- PDF 出力: 同じ `report.pdf` endpoint。日本語フォントは `SYSTIVRA_PDF_FONT`
+- PDF 出力: 同じ `report.pdf` endpoint。日本語フォントは `FUMISHIRU_PDF_FONT`
   または既知のローカルフォントを使い、サブセット埋め込みする。PDF から
   「影響するコード」と symbol 名を再抽出して検証した。
 - UI（`InquiryPage`）で 5 セクション、候補選択、イベント順、計画作成、
   テスト画面への遷移（`?plan=`）、Markdown / PDF ダウンロードまで通した。
   概要には `approval_state=DRAFT`、`code_modified=false`、`tests_executed=false` を常時表示する。
-  1440px / 607px。スクリーンショット: `/tmp/systivra-q01-1440.png`、
-  `/tmp/systivra-q01-607.png`。
+  1440px / 607px。スクリーンショット: `/tmp/fumishiru-q01-1440.png`、
+  `/tmp/fumishiru-q01-607.png`。
 
 実測結果: `data/phase5-inquiry/report.json`。
 
@@ -281,13 +281,13 @@ cargo run -p api --bin openapi -- --check
 
 # API / worker 起動後
 python3 scripts/phase4-eval.py     # コード Fact / graph を準備
-SYSTIVRA_PROJECT_ID=22222222-2222-4222-8222-222222222222 PHASE5_MAX_ITEMS=498 \
+FUMISHIRU_PROJECT_ID=22222222-2222-4222-8222-222222222222 PHASE5_MAX_ITEMS=498 \
   python3 scripts/phase5-impact-eval.py
-SYSTIVRA_PROJECT_ID=22222222-2222-4222-8222-222222222222 \
+FUMISHIRU_PROJECT_ID=22222222-2222-4222-8222-222222222222 \
   python3 scripts/phase5-golden-eval.py
-SYSTIVRA_PROJECT_ID=22222222-2222-4222-8222-222222222222 \
+FUMISHIRU_PROJECT_ID=22222222-2222-4222-8222-222222222222 \
   PGDATABASE=systivra \
-  SYSTIVRA_PDF_FONT="/System/Library/Fonts/Supplemental/Arial Unicode.ttf" \
+  FUMISHIRU_PDF_FONT="/System/Library/Fonts/Supplemental/Arial Unicode.ttf" \
   python3 scripts/phase5-inquiry-eval.py
 
 cd apps/web
@@ -301,5 +301,5 @@ npm run check:ui:phase5-inquiry
 ./scripts/run-phase4-fact-scale.sh
 ```
 
-Phase 5 evaluator は `SYSTIVRA_BASE_URL`、`SYSTIVRA_PROJECT_ID`、ログイン情報を
-環境変数で変更できる。PDF は `SYSTIVRA_PDF_FONT` で日本語 TTF/OTF を指定する。
+Phase 5 evaluator は `FUMISHIRU_BASE_URL`、`FUMISHIRU_PROJECT_ID`、ログイン情報を
+環境変数で変更できる。PDF は `FUMISHIRU_PDF_FONT` で日本語 TTF/OTF を指定する。

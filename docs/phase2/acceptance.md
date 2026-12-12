@@ -154,7 +154,7 @@ cd apps/web && npm run check:ui:phase2
 ## 5. 既知の制約
 
 - `embedding_count` は current chunk のみを数える。過去 revision の embedding は残るが、build の `chunk_count` には含めない。
-- 一括取込の `manifest_url` は `SYSTIVRA_DATA_DIR` 配下に限定する。`path` はマニフェストからの相対パス。
+- 一括取込の `manifest_url` は `FUMISHIRU_DATA_DIR` 配下に限定する。`path` はマニフェストからの相対パス。
 - 一括取込の進捗は親ジョブが登録完了時点で `DONE` になる。子の解析進捗は各 `DOCUMENT_PARSE` ジョブを見る。
 - Lindera の辞書は `embed-ipadic` でバイナリに同梱する。索引とクエリで同じ crate バージョンを使う。
 - **`tokenized` は保存済みの値で固定**され、`fts` はその生成列。形態素解析器を更新しても

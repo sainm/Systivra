@@ -34,12 +34,12 @@ RUN mkdir -p crates/domain/src crates/contracts/src crates/store/src crates/prov
  && echo "" > crates/api/src/lib.rs \
  && echo "fn main() {}" > crates/worker/src/main.rs \
  && echo "" > crates/worker/src/lib.rs \
- && cargo build --locked --release --bin systivra-api --bin systivra-worker
+ && cargo build --locked --release --bin fumishiru-api --bin fumishiru-worker
 
 # 2) 実ソースで差し替えて再ビルド（上の層のキャッシュが効く）
 COPY crates ./crates
 RUN touch crates/*/src/lib.rs crates/*/src/main.rs \
- && cargo build --locked --release --bin systivra-api --bin systivra-worker
+ && cargo build --locked --release --bin fumishiru-api --bin fumishiru-worker
 
 FROM debian:bookworm-slim
 
@@ -47,12 +47,15 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates fonts-noto-cjk \
  && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /src/target/release/systivra-api    /usr/local/bin/systivra-api
-COPY --from=builder /src/target/release/systivra-worker /usr/local/bin/systivra-worker
+COPY --from=builder /src/target/release/fumishiru-api    /usr/local/bin/fumishiru-api
+COPY --from=builder /src/target/release/fumishiru-worker /usr/local/bin/fumishiru-worker
 
-RUN mkdir -p /data && chmod 0777 /data
+# Old compose/entrypoint overrides continue working during rollout.
+RUN ln -s fumishiru-api /usr/local/bin/systivra-api \
+ && ln -s fumishiru-worker /usr/local/bin/systivra-worker \
+ && mkdir -p /data && chmod 0777 /data
 VOLUME /data
 
 USER 10001:10001
 EXPOSE 8080
-ENTRYPOINT ["systivra-api"]
+ENTRYPOINT ["fumishiru-api"]

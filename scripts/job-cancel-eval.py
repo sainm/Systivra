@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import secrets
 import pathlib
 import subprocess
 import sys
@@ -26,7 +27,8 @@ WEB_PORT = 15176
 API_BASE = f"http://127.0.0.1:{API_PORT}"
 LLM_BASE = f"http://127.0.0.1:{LLM_PORT}"
 WEB_BASE = f"http://localhost:{WEB_PORT}"
-PASSWORD = "SystivraDemo1!"
+PASSWORD = secrets.token_urlsafe(24)
+SESSION_TEST_SECRET = secrets.token_hex(32)
 FIXTURE = ROOT / "tests" / "fixtures" / "walking_skeleton_100p.pdf"
 REPORT_DIR = ROOT / "data" / "job-cancel-eval"
 TERMINAL = {"SUCCEEDED", "SUCCEEDED_WITH_ERRORS", "FAILED", "CANCELLED", "TIMEOUT"}
@@ -102,6 +104,7 @@ def prepare_db() -> None:
     )
     env = dict(os.environ)
     env["PGDATABASE"] = DB
+    env["SEED_PASSWORD"] = PASSWORD
     env["PATH"] = f"{pathlib.Path.home()}/.cargo/bin:{env.get('PATH', '')}"
     subprocess.run(
         [str(ROOT / "scripts" / "seed-dev.sh")],
@@ -207,7 +210,7 @@ def start_worker(ai_env: dict, page_delay_ms: int | None) -> subprocess.Popen:
             "DATABASE_URL": f"postgres://systivra_scheduler@localhost:5432/{DB}",
             "WORKER_TICK_SEC": "1",
             "WORKER_STALE_SEC": "3",
-            "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+            "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
             "NEO4J_DISABLED": "1",
         }
     )
@@ -216,7 +219,7 @@ def start_worker(ai_env: dict, page_delay_ms: int | None) -> subprocess.Popen:
     else:
         env.pop("WORKER_PAGE_DELAY_MS", None)
     return subprocess.Popen(
-        [str(ROOT / "target" / "debug" / "systivra-worker")],
+        [str(ROOT / "target" / "debug" / "fumishiru-worker")],
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -258,15 +261,15 @@ def main() -> int:
             {
                 "PORT": str(API_PORT),
                 "DATABASE_URL": f"postgres://systivra_app@localhost:5432/{DB}",
-                "SESSION_SECRET": "job-cancel-eval-secret-0123456789abcdef0123456789abcdef",
+                "SESSION_SECRET": SESSION_TEST_SECRET,
                 "SESSION_COOKIE_SECURE": "false",
                 "PUBLIC_BASE_URL": API_BASE,
-                "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+                "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
                 "NEO4J_DISABLED": "1",
             }
         )
         api = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-api")],
+            [str(ROOT / "target" / "debug" / "fumishiru-api")],
             env=api_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -274,7 +277,7 @@ def main() -> int:
         wait_http(f"{API_BASE}/healthz")
         assert api.poll() is None, (
             f"API プロセスが起動に失敗しました（ポート {API_PORT} が使用中？）。"
-            "古い systivra-api を終了してから再実行すること"
+            "古い fumishiru-api を終了してから再実行すること"
         )
 
         client = Client()

@@ -2,7 +2,7 @@
 """既存テスト資産の照合（`test_coverage`）を実測する。
 
 前提: 001〜030 適用済み DB と API + worker。
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_phase6_verify \
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_phase6_verify \
     python3 scripts/test-asset-match-eval.py
 
 流れ:
@@ -25,9 +25,9 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
+BASE = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18086")
 DB = os.environ.get("PGDATABASE", "systivra")
-PROJECT = os.environ.get("SYSTIVRA_PROJECT_ID", "22222222-2222-4222-8222-222222222222")
+PROJECT = os.environ.get("FUMISHIRU_PROJECT_ID", "22222222-2222-4222-8222-222222222222")
 PLAN_ID = "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1"
 SCENARIO_ID = "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2"
 CASE_ID = "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3"
@@ -90,7 +90,7 @@ def cleanup() -> None:
 
 def main() -> int:
     status, _ = call(
-        "POST", "/auth/login", {"login_id": "alice", "password": "SystivraDemo1!"}
+        "POST", "/auth/login", {"login_id": "alice", "password": os.environ["FUMISHIRU_PASSWORD"]}
     )
     assert status == 200, status
 

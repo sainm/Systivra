@@ -24,7 +24,7 @@
 
 | 領域 | 実装 |
 |---|---|
-| バックアップ | `scripts/backup.sh`。`pg_dump`（custom）+ `SYSTIVRA_DATA_DIR` の tar + manifest（件数・内容ハッシュ・SHA-256・監査/ジョブ最終時刻・git rev） |
+| バックアップ | `scripts/backup.sh`。`pg_dump`（custom）+ `FUMISHIRU_DATA_DIR` の tar + manifest（件数・内容ハッシュ・SHA-256・監査/ジョブ最終時刻・git rev） |
 | 復旧訓練 | `scripts/restore-drill.sh`。暗号化バックアップの復号、別 DB へ `pg_restore`、roles 再適用、**全セッション失効**、29 表の件数と 9 表の内容ハッシュ、RLS、`core.project_of`、FTS、evidence 結合、live Fact 重複、原本ハッシュを照合。`CLEAN_ROOM=1` で Neo4j 投影を空にしてから rebuild |
 | バックアップ運用 | 暗号化（AES-256-CBC / PBKDF2）、保持期間、`BACKUP_UPLOAD_CMD` によるオフサイトフック、systemd / launchd の定期実行テンプレート |
 | PITR | `scripts/pitr-drill.sh`。専用の一時 PostgreSQL クラスタで `archive_mode` + WAL アーカイブ、ベースバックアップ、指定時刻と最新 LSN への復元 |

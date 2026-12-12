@@ -12,6 +12,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import secrets
 import pathlib
 import subprocess
 import sys
@@ -29,7 +30,8 @@ LLM_BASE = f"http://127.0.0.1:{LLM_PORT}"
 WEB_BASE = f"http://localhost:{WEB_PORT}"
 LLM_TRACE = ROOT / "data" / "phase7-eval" / "mock-llm-trace.jsonl"
 LOGIN_ID = "alice"
-PASSWORD = "SystivraDemo1!"
+PASSWORD = secrets.token_urlsafe(24)
+SESSION_TEST_SECRET = secrets.token_hex(32)
 REPORT: dict = {}
 
 
@@ -103,6 +105,7 @@ def prepare_db() -> None:
     )
     env = dict(os.environ)
     env["PGDATABASE"] = DB
+    env["SEED_PASSWORD"] = PASSWORD
     env["PATH"] = f"{pathlib.Path.home()}/.cargo/bin:{env.get('PATH', '')}"
     subprocess.run(
         [str(ROOT / "scripts" / "seed-dev.sh")],
@@ -147,7 +150,7 @@ def prepare_tls() -> tuple[str, str, str]:
     ca_cnf, leaf_cnf = out / "ca.cnf", out / "leaf.cnf"
     ca_cnf.write_text(
         "[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n"
-        "[dn]\nCN=Systivra Test CA\n"
+        "[dn]\nCN=Fumishiru Test CA\n"
         "[v3]\nbasicConstraints=critical,CA:TRUE\n"
         "keyUsage=critical,keyCertSign,cRLSign\n"
         "subjectKeyIdentifier=hash\n",
@@ -223,15 +226,15 @@ def main() -> int:
             {
                 "PORT": str(API_PORT),
                 "DATABASE_URL": f"postgres://systivra_app@localhost:5432/{DB}",
-                "SESSION_SECRET": "phase7-agent-loop-secret-0123456789abcdef0123456789abcdef",
+                "SESSION_SECRET": SESSION_TEST_SECRET,
                 "SESSION_COOKIE_SECURE": "false",
                 "PUBLIC_BASE_URL": API_BASE,
-                "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+                "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
                 "NEO4J_DISABLED": "1",
             }
         )
         api = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-api")],
+            [str(ROOT / "target" / "debug" / "fumishiru-api")],
             env=api_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -242,7 +245,7 @@ def main() -> int:
         # 「古い DB のデータ」を読んで意味不明な失敗になる。
         assert api.poll() is None, (
             f"API プロセスが起動に失敗しました（ポート {API_PORT} が使用中？）。"
-            "古い systivra-api を終了してから再実行すること"
+            "古い fumishiru-api を終了してから再実行すること"
         )
 
         worker_env = dict(os.environ, **ai_env)
@@ -252,12 +255,12 @@ def main() -> int:
                 "WORKER_TICK_SEC": "1",
                 # stale=3 秒 → 心拍は 1 秒間隔。遅い job でも奪われないことまで見る。
                 "WORKER_STALE_SEC": "3",
-                "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+                "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
                 "NEO4J_DISABLED": "1",
             }
         )
         worker = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-worker")],
+            [str(ROOT / "target" / "debug" / "fumishiru-worker")],
             env=worker_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -424,7 +427,7 @@ def main() -> int:
         # これまでは「stale 窓を超える job が検証環境に無い」として未実測だった。
         # mock LLM に 4 秒の遅延を入れ、2 台目の worker を立てて確かめる。
         worker2 = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-worker")],
+            [str(ROOT / "target" / "debug" / "fumishiru-worker")],
             env=worker_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -758,15 +761,15 @@ def main() -> int:
             {
                 "PORT": str(API_PORT),
                 "DATABASE_URL": f"postgres://systivra_app@localhost:5432/{DB}",
-                "SESSION_SECRET": "phase7-agent-loop-secret-0123456789abcdef0123456789abcdef",
+                "SESSION_SECRET": SESSION_TEST_SECRET,
                 "SESSION_COOKIE_SECURE": "false",
                 "PUBLIC_BASE_URL": API_BASE,
-                "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+                "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
                 "NEO4J_DISABLED": "1",
             }
         )
         api = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-api")],
+            [str(ROOT / "target" / "debug" / "fumishiru-api")],
             env=no_ai_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

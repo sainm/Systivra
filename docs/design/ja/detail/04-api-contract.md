@@ -184,7 +184,7 @@ POST /api/v1/projects/{pid}/documents
 
 ### 1.3 一括取込（Phase 2 実装済み）
 
-`manifest_url` は `SYSTIVRA_DATA_DIR` 配下のパス（`file://` 可）。マニフェストは JSONL で、`path` はマニフェストからの相対パス。部分成功・失敗一覧・チェックポイント再開に対応する。Phase 2 のマニフェストはローカル FS のみ（S3 は未対応）。
+`manifest_url` は `FUMISHIRU_DATA_DIR` 配下のパス（`file://` 可）。マニフェストは JSONL で、`path` はマニフェストからの相対パス。部分成功・失敗一覧・チェックポイント再開に対応する。Phase 2 のマニフェストはローカル FS のみ（S3 は未対応）。
 
 ```http
 POST /api/v1/projects/{pid}/documents:bulk-import

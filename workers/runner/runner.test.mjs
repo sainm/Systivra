@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -79,6 +80,7 @@ test("locatorFor prefers testid, then role, label, text, css", () => {
 test("maskHar redacts cookies and authorization headers", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "runner-har-"));
   const file = path.join(dir, "network.har");
+  const fixtureSecret = randomUUID();
   await fs.writeFile(
     file,
     JSON.stringify({
@@ -87,11 +89,11 @@ test("maskHar redacts cookies and authorization headers", async () => {
           {
             request: {
               headers: [
-                { name: "Cookie", value: "SESSION=phase6-secret-token-do-not-leak" },
+                { name: "Cookie", value: `SESSION=${fixtureSecret}` },
                 { name: "Authorization", value: "Bearer abc" },
                 { name: "Accept", value: "text/html" },
               ],
-              cookies: [{ name: "SESSION", value: "phase6-secret-token-do-not-leak" }],
+              cookies: [{ name: "SESSION", value: fixtureSecret }],
             },
             response: { headers: [{ name: "Set-Cookie", value: "SESSION=x" }], cookies: [] },
           },
@@ -103,7 +105,9 @@ test("maskHar redacts cookies and authorization headers", async () => {
   const result = await maskHar(file);
   assert.equal(result.masked, true);
   assert.equal(result.leak, false);
-  const masked = JSON.parse(await fs.readFile(file, "utf8"));
+  const serialized = await fs.readFile(file, "utf8");
+  assert(!serialized.includes(fixtureSecret));
+  const masked = JSON.parse(serialized);
   const headers = masked.log.entries[0].request.headers;
   assert.equal(headers.find((h) => h.name === "Cookie").value, "***");
   assert.equal(headers.find((h) => h.name === "Authorization").value, "***");

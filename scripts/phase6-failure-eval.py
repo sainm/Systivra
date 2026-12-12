@@ -5,7 +5,7 @@
 worker が起動済み。SAMPLE 静的サイトと遅延サーバーは本スクリプトが起動・停止する。
 
   PGHOST=localhost PGUSER=<admin> PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-failure-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-failure-eval.py
 
 実測項目:
   - storage_state 期限切れ / 欠落で実行前に ENV 中断（run を作らない）
@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18088")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18088")
 WEB_PORT = int(os.environ.get("SAMPLE_PORT", "18099"))
 DELAY_PORT = int(os.environ.get("DELAY_PORT", "18098"))
 DATA_PORT = int(os.environ.get("DATA_PORT", "18097"))
@@ -43,8 +43,8 @@ WEB_BASE = f"http://127.0.0.1:{WEB_PORT}"
 DELAY_BASE = f"http://127.0.0.1:{DELAY_PORT}"
 DATA_BASE = f"http://127.0.0.1:{DATA_PORT}"
 DB = os.environ.get("PGDATABASE", "systivra_phase6_verify")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
 APPROVE_COUNT = 8
 ARTIFACT_ROOT = ROOT / "data" / "phase6-runner"
 REPORT_COPY = ROOT / "data" / "phase6-failure"
@@ -182,7 +182,7 @@ def run_runner(env_extra: dict[str, str], timeout: int = 300) -> tuple[int, dict
     env = dict(os.environ)
     env.update(
         {
-            "SYSTIVRA_BASE_URL": BASE_URL,
+            "FUMISHIRU_BASE_URL": BASE_URL,
             "WEB_BASE": WEB_BASE,
             "PARALLEL": "4",
             "LIMIT": str(APPROVE_COUNT),
@@ -429,7 +429,7 @@ def main() -> int:
         try:
             env = dict(os.environ)
             env.update({
-                "SYSTIVRA_BASE_URL": BASE_URL,
+                "FUMISHIRU_BASE_URL": BASE_URL,
                 "WEB_BASE": DELAY_BASE,
                 "PARALLEL": "4",
                 "LIMIT": str(APPROVE_COUNT),

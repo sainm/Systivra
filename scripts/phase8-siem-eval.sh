@@ -4,12 +4,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${MOCK_SIEM_PORT:-11550}"
-OUT="$(mktemp /tmp/systivra-siem.XXXXXX)"
-CURSOR="$(mktemp /tmp/systivra-cursor.XXXXXX)"
-SECRET="siem-eval-secret"
+OUT="$(mktemp /tmp/fumishiru-siem.XXXXXX)"
+CURSOR="$(mktemp /tmp/fumishiru-cursor.XXXXXX)"
+SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 
 MOCK_SIEM_PORT="$PORT" MOCK_SIEM_OUT="$OUT" MOCK_SIEM_SECRET="$SECRET" \
-  python3 "$ROOT/scripts/mock-siem.py" >/tmp/systivra-siem-mock.log 2>&1 &
+  python3 "$ROOT/scripts/mock-siem.py" >/tmp/fumishiru-siem-mock.log 2>&1 &
 PID=$!
 trap 'kill "$PID" >/dev/null 2>&1 || true; rm -f "$OUT" "$CURSOR"' EXIT
 
@@ -21,15 +21,15 @@ done
 PGHOST="${PGHOST:-localhost}" PGUSER="${PGUSER:-$(whoami)}" PGDATABASE="${PGDATABASE:-systivra}" \
 AUDIT_CURSOR_FILE="$CURSOR" AUDIT_BATCH_SIZE=10000 \
 AUDIT_WEBHOOK_URL="http://127.0.0.1:$PORT/audit" AUDIT_WEBHOOK_SECRET="$SECRET" \
-  python3 "$ROOT/scripts/audit-forward.py" --once > /tmp/systivra-forward-1.json
+  python3 "$ROOT/scripts/audit-forward.py" --once > /tmp/fumishiru-forward-1.json
 
-FIRST=$(cat /tmp/systivra-forward-1.json)
+FIRST=$(cat /tmp/fumishiru-forward-1.json)
 LINES=$(wc -l < "$OUT" | tr -d ' ')
 PGHOST="${PGHOST:-localhost}" PGUSER="${PGUSER:-$(whoami)}" PGDATABASE="${PGDATABASE:-systivra}" \
 AUDIT_CURSOR_FILE="$CURSOR" AUDIT_BATCH_SIZE=10000 \
 AUDIT_WEBHOOK_URL="http://127.0.0.1:$PORT/audit" AUDIT_WEBHOOK_SECRET="$SECRET" \
-  python3 "$ROOT/scripts/audit-forward.py" --once > /tmp/systivra-forward-2.json
-SECOND=$(cat /tmp/systivra-forward-2.json)
+  python3 "$ROOT/scripts/audit-forward.py" --once > /tmp/fumishiru-forward-2.json
+SECOND=$(cat /tmp/fumishiru-forward-2.json)
 
 python3 - "$FIRST" "$SECOND" "$LINES" <<'PY'
 import json, sys

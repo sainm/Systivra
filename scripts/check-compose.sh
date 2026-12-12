@@ -68,7 +68,7 @@ done
 [ -f /tmp/check-compose-fail ] && { FAIL=1; rm -f /tmp/check-compose-fail; }
 
 say "== 必須の環境変数 =="
-for key in SESSION_SECRET SYSTIVRA_DATA_DIR PUBLIC_BASE_URL; do
+for key in SESSION_SECRET FUMISHIRU_DATA_DIR PUBLIC_BASE_URL; do
   if grep -q "$key:" "$COMPOSE"; then ok "$key"; else no "$key が無い"; fi
 done
 

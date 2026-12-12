@@ -5,7 +5,7 @@
 SAMPLE 静的サイトを自動で立て、Runner を 4 並列で走らせ、結果を API へ戻す。
 
   PGHOST=localhost PGUSER=<admin> PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase6-runner-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase6-runner-eval.py
 """
 
 from __future__ import annotations
@@ -22,12 +22,12 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18086")
 WEB_PORT = int(os.environ.get("SAMPLE_PORT", "18099"))
 WEB_BASE = f"http://127.0.0.1:{WEB_PORT}"
 DB = os.environ.get("PGDATABASE", "systivra")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
 TARGET_CASES = int(os.environ.get("TARGET_CASES", "100"))
 PARALLEL = int(os.environ.get("PARALLEL", "4"))
 PLAN_COUNT = 6
@@ -193,7 +193,7 @@ def main() -> int:
         env = dict(os.environ)
         env.update(
             {
-                "SYSTIVRA_BASE_URL": BASE_URL,
+                "FUMISHIRU_BASE_URL": BASE_URL,
                 "WEB_BASE": WEB_BASE,
                 "PROJECT_ID": pid,
                 "PARALLEL": str(PARALLEL),

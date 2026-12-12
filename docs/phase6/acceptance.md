@@ -124,7 +124,7 @@ SAMPLE 静的サイトを配信し、承認 150 ケースから 100 件を 4 並
 | 結果 | PASSED 99 / FAILED 1（意図的に古い期待値を注入） |
 | 失敗分類 | `ASSERTION` 1 |
 | 成果物 | 失敗 1 件に 4 点 + HAR、成功時の trace 0 |
-| HAR | 100 件を伏せ字化、`phase6-secret-token-do-not-leak` の残留 0 |
+| HAR | 100 件を伏せ字化、`実行時に生成した検証マーカー` の残留 0 |
 | API 戻し | `execution_source=PLAYWRIGHT` で 100 件受理、拒否 0 |
 | 欠陥候補 | 1 件（fingerprint 付き） |
 
@@ -215,8 +215,8 @@ worker の projector が MERGE する。Neo4j の件数・解決状態は PG と
 - 被覆 5 指標、`runner_external_process`、`REQUIREMENT_INFERRED_FROM_RULE` を表示。
 - 成果物チップ `EXPIRED` / `TRUNCATED` と run 単位の削除ボタン、保持期限の適用ボタン。
 - 1440px / 607px。607px で被覆グリッドが 1 列へ縦積み。
-- スクリーンショット: `/tmp/systivra-phase6-tests-1440.png`、
-  `/tmp/systivra-phase6-tests-607.png`。
+- スクリーンショット: `/tmp/fumishiru-phase6-tests-1440.png`、
+  `/tmp/fumishiru-phase6-tests-607.png`。
 
 ### 2.9 ゲート
 
@@ -296,13 +296,13 @@ PGDATABASE=systivra_phase6_verify ./scripts/seed-dev.sh
 
 # API（18088）と worker を起動
 PORT=18088 DATABASE_URL=postgres://systivra_app@localhost:5432/systivra_phase6_verify \
-  SYSTIVRA_DATA_DIR=$PWD/data NEO4J_DISABLED=1 SESSION_SECRET=<32 bytes> \
-  SESSION_COOKIE_SECURE=false ./target/debug/systivra-api
+  FUMISHIRU_DATA_DIR=$PWD/data NEO4J_DISABLED=1 SESSION_SECRET=<32 bytes> \
+  SESSION_COOKIE_SECURE=false ./target/debug/fumishiru-api
 DATABASE_URL=postgres://systivra_scheduler@localhost:5432/systivra_phase6_verify \
-  WORKER_TICK_SEC=1 NEO4J_DISABLED=1 ./target/debug/systivra-worker
+  WORKER_TICK_SEC=1 NEO4J_DISABLED=1 ./target/debug/fumishiru-worker
 
 export PGHOST=localhost PGUSER=<admin> PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088
 
 # Phase 6 の実測（それぞれ独立に DB を初期化する）
 python3 scripts/phase6-test-eval.py

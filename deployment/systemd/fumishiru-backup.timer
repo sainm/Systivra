@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily Systivra backup
+Description=Daily Fumishiru backup
 
 [Timer]
 OnCalendar=*-*-* 02:00:00

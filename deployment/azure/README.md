@@ -1,6 +1,6 @@
 # Azure Database for PostgreSQL へのデプロイ
 
-Systivra の PostgreSQL を **Azure Database for PostgreSQL Flexible Server**（以降
+Fumishiru の PostgreSQL を **Azure Database for PostgreSQL Flexible Server**（以降
 「Azure PG」）で動かすための手引。ローカル / コンテナの PostgreSQL と同じ
 マイグレーション（`migrations/*.sql`）をそのまま使う。
 

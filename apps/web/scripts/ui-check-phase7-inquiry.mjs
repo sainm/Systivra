@@ -5,7 +5,8 @@ const chrome =
   process.env.CHROME_BIN ??
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15174";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 const projectId =
   process.env.PROJECT_ID ?? "22222222-2222-4222-8222-222222222222";
 const inquiryId =
@@ -103,7 +104,7 @@ try {
   );
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
-    path: "/tmp/systivra-phase7-inquiry-1440.png",
+    path: "/tmp/fumishiru-phase7-inquiry-1440.png",
     fullPage: false,
   });
 
@@ -130,7 +131,7 @@ try {
   );
   assert.ok(overflow <= 1, `narrow layout overflows by ${overflow}px`);
   await page.screenshot({
-    path: "/tmp/systivra-phase7-inquiry-607.png",
+    path: "/tmp/fumishiru-phase7-inquiry-607.png",
     fullPage: false,
   });
 

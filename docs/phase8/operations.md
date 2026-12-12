@@ -14,7 +14,7 @@ PGHOST=<host> PGUSER=<admin> PGDATABASE=systivra ./scripts/backup.sh
 | ファイル | 内容 |
 |---|---|
 | `db.pgdump` | `pg_dump --format=custom --no-owner --no-privileges` |
-| `originals.tar.gz` | `SYSTIVRA_DATA_DIR` の原本 |
+| `originals.tar.gz` | `FUMISHIRU_DATA_DIR` の原本 |
 | `manifest.json` | 件数・内容ハッシュ・SHA-256・最終監査/ジョブ時刻・git rev |
 
 Neo4j は PG からの導出物なので含めない。復旧時に `graph/rebuild` で作り直す。
@@ -64,7 +64,7 @@ KEEP=1 PGHOST=<host> PGUSER=<admin> ./scripts/restore-drill.sh
 1. 書込みを止める（API / worker 停止）。
 2. 新 DB に `pg_restore --no-owner --no-privileges`。
 3. `roles.sql` を適用し、`core.session` の live 行を 0 にする。
-4. 原本データを展開し、`SYSTIVRA_DATA_DIR` に置く。
+4. 原本データを展開し、`FUMISHIRU_DATA_DIR` に置く。
 5. API を起動し、`POST /projects/{pid}/graph/rebuild`。
 6. `graph/stats` の `drift_rate=0` を確認してから受付を再開する。
 7. 利用者に再ログインを求める（復元で全セッションを失効済み）。
@@ -75,9 +75,9 @@ KEEP=1 PGHOST=<host> PGUSER=<admin> ./scripts/restore-drill.sh
 
 ```bash
 OIDC_ISSUER=https://idp.example.com
-OIDC_CLIENT_ID=systivra
+OIDC_CLIENT_ID=fumishiru
 OIDC_CLIENT_SECRET=...
-OIDC_REDIRECT_URI=https://systivra.example.com/api/v1/auth/oidc/callback
+OIDC_REDIRECT_URI=https://fumishiru.example.com/api/v1/auth/oidc/callback
 OIDC_PROVIDER_LABEL=SSO
 ```
 
@@ -153,7 +153,7 @@ SELECT occurred_at, action, result, detail->>'reason'
 失敗の `project_id` は NULL（プロジェクト確定前）。既存の監査照会は
 プロジェクト単位のため、ログイン監査は DB / 運用ツールで参照する。
 監査は追記専用。SIEM 転送は `scripts/audit-forward.py`（カーソル付き NDJSON、
-HMAC 署名）を `deployment/systemd/systivra-audit-forward.timer` などで定期実行する。
+HMAC 署名）を `deployment/systemd/fumishiru-audit-forward.timer` などで定期実行する。
 保持期間は DB の運用で決める（自動削除は未実装）。
 
 ### SCIM（ユーザー / グループ）

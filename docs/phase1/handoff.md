@@ -11,7 +11,7 @@
 | 領域 | Phase 4 の実装結果 |
 |---|---|
 | code schema | `013_code.sql` で repository / revision / source_file / symbol / analysis_run / classpath_index / fact / fact_evidence |
-| 入力 | `DIR` / `SNAPSHOT` を `SYSTIVRA_DATA_DIR` 配下から同期。Git / SVN は未実装 |
+| 入力 | `DIR` / `SNAPSHOT` を `FUMISHIRU_DATA_DIR` 配下から同期。Git / SVN は未実装 |
 | 文字コード | engine-code の text で元バイト偏移を保持。worker は `engine_code::text` を再 export |
 | 解析 | Tree-sitter Java / JSP、基本的な XML / SQL。OpenRewrite と顧客 classpath は未接続 |
 | Fact | `supersede_then_insert`、evidence 1 件以上、未変更 Fact の増分再利用 |

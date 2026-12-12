@@ -3,9 +3,9 @@ use utoipa::OpenApi;
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "Systivra API",
+        title = "Fumishiru API",
         version = "0.1.0",
-        description = "Systivra document, graph, source-code, impact and test-engineering APIs (Phase 1-7 partial)."
+        description = "Fumishiru document, graph, source-code, impact and test-engineering APIs (Phase 1-7 partial)."
     ),
     paths(
         crate::routes::auth::login,

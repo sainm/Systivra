@@ -8,7 +8,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DB="${PGDATABASE:-systivra}"
-DATA_DIR="${SYSTIVRA_DATA_DIR:-$ROOT/data}"
+DATA_DIR="${FUMISHIRU_DATA_DIR:-${SYSTIVRA_DATA_DIR:-$ROOT/data}}"
 BACKUP_ROOT="${BACKUP_ROOT:-$ROOT/backups}"
 TABLES="$ROOT/scripts/backup-tables.txt"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"

@@ -5,7 +5,7 @@
 worker が起動済み。
 
   PGHOST=localhost PGUSER=sainm PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-sample-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-sample-eval.py
 
 実測:
   - 24 画面の静的 SAMPLE と 300 ルールを生成（fixture は samples/ に書き出す）

@@ -6,7 +6,7 @@ NEO4J 有効・GRAPH_REBUILD_BATCH / GRAPH_REBUILD_STEP_DELAY_MS 設定済み）
 Neo4j（bolt://localhost:7687）。worker は本スクリプトが起動する。
 
   PGHOST=localhost PGUSER=sainm PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase3-graph-ops-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase3-graph-ops-eval.py
 """
 
 from __future__ import annotations
@@ -119,7 +119,7 @@ def start_worker(worker_id: str, claim_limit: int = 5000) -> subprocess.Popen:
     env.update({
         "DATABASE_URL": f"postgres://systivra_scheduler@localhost:5432/{p6.DB}",
         "WORKER_TICK_SEC": "1",
-        "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+        "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
         "NEO4J_URI": "bolt://localhost:7687",
         "NEO4J_USER": "neo4j",
         "NEO4J_PASSWORD": "neo4j",
@@ -128,7 +128,7 @@ def start_worker(worker_id: str, claim_limit: int = 5000) -> subprocess.Popen:
     })
     env.pop("NEO4J_DISABLED", None)
     return subprocess.Popen(
-        [str(ROOT / "target" / "debug" / "systivra-worker")],
+        [str(ROOT / "target" / "debug" / "fumishiru-worker")],
         cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
 

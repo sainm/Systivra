@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Retrieval Engine（Phase 2）の受入。
 
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_phase6_verify \
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_phase6_verify \
     python3 scripts/retrieval-eval.py
 
 確かめること:
@@ -23,8 +23,8 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
-PROJECT = os.environ.get("SYSTIVRA_PROJECT_ID", "22222222-2222-4222-8222-222222222222")
+BASE = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18086")
+PROJECT = os.environ.get("FUMISHIRU_PROJECT_ID", "22222222-2222-4222-8222-222222222222")
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OPENER = urllib.request.build_opener(
     urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
@@ -135,7 +135,7 @@ def phase3(database: str) -> dict:
 
 
 def main() -> int:
-    status, _ = call("POST", "/auth/login", {"login_id": "alice", "password": "SystivraDemo1!"})
+    status, _ = call("POST", "/auth/login", {"login_id": "alice", "password": os.environ["FUMISHIRU_PASSWORD"]})
     assert status == 200, status
 
     report: dict = {}

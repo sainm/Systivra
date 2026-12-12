@@ -95,7 +95,7 @@ VALUES ('<user uuid>', '<OIDC_ISSUER>', '<IdP の sub>', 'user@example.com');
 ```
 
 `provider` は issuer URL そのもの。`OIDC_REDIRECT_URI` はブラウザから見た
-Web オリジン（例 `https://systivra.example.com/api/v1/auth/oidc/callback`）にする。
+Web オリジン（例 `https://fumishiru.example.com/api/v1/auth/oidc/callback`）にする。
 
 セッションは `core.session` に実体を持ち、Cookie は `session_id:user_id:exp` を
 HMAC 署名したもの。`logout` は現在のセッションを `revoked_at` で失効させるため、

@@ -1,8 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Systivra API",
-    "description": "Systivra document, graph, source-code, impact and test-engineering APIs (Phase 1-7 partial).",
+    "title": "Fumishiru API",
+    "description": "Fumishiru document, graph, source-code, impact and test-engineering APIs (Phase 1-7 partial).",
     "license": {
       "name": ""
     },

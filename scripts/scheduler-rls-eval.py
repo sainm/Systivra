@@ -5,7 +5,7 @@
 scheduler ロールが NOBYPASSRLS、roles.sql 適用済み。worker は本スクリプトが起動する。
 
   PGHOST=localhost PGUSER=sainm PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088 python3 scripts/scheduler-rls-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088 python3 scripts/scheduler-rls-eval.py
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def start_worker() -> subprocess.Popen:
     env.update({
         "DATABASE_URL": f"postgres://systivra_scheduler@localhost:5432/{DB}",
         "WORKER_TICK_SEC": "1",
-        "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+        "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
         "NEO4J_URI": "bolt://localhost:7687",
         "NEO4J_USER": "neo4j",
         "NEO4J_PASSWORD": "neo4j",
@@ -55,7 +55,7 @@ def start_worker() -> subprocess.Popen:
     })
     env.pop("NEO4J_DISABLED", None)
     return subprocess.Popen(
-        [str(ROOT / "target" / "debug" / "systivra-worker")],
+        [str(ROOT / "target" / "debug" / "fumishiru-worker")],
         cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 

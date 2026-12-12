@@ -5,7 +5,7 @@
 グラフのシードは最小 fixture を psql で投入する（実コード解析は Phase 4 の受入で別途）。
 
   PGHOST=localhost PGUSER=<admin> PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase5-inquiry-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase5-inquiry-eval.py
 """
 
 from __future__ import annotations
@@ -21,11 +21,11 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18086")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
 DB = os.environ.get("PGDATABASE", "systivra")
-PROJECT_ID = os.environ.get("SYSTIVRA_PROJECT_ID")
+PROJECT_ID = os.environ.get("FUMISHIRU_PROJECT_ID")
 REPORT: dict = {}
 
 SEED = "e3e3e3e3-e3e3-4e3e-8e3e-e3e3e3e3e3e3"
@@ -391,7 +391,7 @@ def main() -> int:
         "inquiry_bytes": len(inquiry_pdf),
         "impact_bytes": len(impact_pdf),
         "font": os.environ.get(
-            "SYSTIVRA_PDF_FONT",
+            "FUMISHIRU_PDF_FONT",
             "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
         ),
     }

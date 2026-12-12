@@ -10,13 +10,20 @@ export type MessageKey = keyof typeof ja;
 const enMessages: Record<MessageKey, string> = en;
 const zhMessages: Record<MessageKey, string> = zhCN;
 
+const LANGUAGE_KEY = "fumishiru.lang";
+const LEGACY_LANGUAGE_KEY = "systivra.lang";
+const savedLanguage = localStorage.getItem(LANGUAGE_KEY) ?? localStorage.getItem(LEGACY_LANGUAGE_KEY);
+if (savedLanguage !== null) {
+  localStorage.setItem(LANGUAGE_KEY, savedLanguage);
+}
+
 void i18n.use(initReactI18next).init({
   resources: {
     ja: { translation: ja },
     en: { translation: enMessages },
     "zh-CN": { translation: zhMessages },
   },
-  lng: localStorage.getItem("systivra.lang") ?? "ja",
+  lng: savedLanguage ?? "ja",
   fallbackLng: "ja",
   interpolation: { escapeValue: false },
 });
@@ -36,7 +43,7 @@ export function useT() {
   );
   const setLang = useCallback(
     (lang: string) => {
-      localStorage.setItem("systivra.lang", lang);
+      localStorage.setItem(LANGUAGE_KEY, lang);
       void instance.changeLanguage(lang);
     },
     [instance],

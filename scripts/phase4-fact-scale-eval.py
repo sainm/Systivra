@@ -8,13 +8,13 @@ statements, applies a supersede_then_insert increment, and rebuilds a matching
 
 Required:
   - PostgreSQL database with all migrations and scripts/seed-dev.sh applied.
-  - systivra-api and Neo4j reachable.
+  - fumishiru-api and Neo4j reachable.
 
 Environment:
   PHASE4_FACT_DB          database name (default: systivra)
   PHASE4_FACT_COUNT       default: 2500000
   PHASE4_SUPERSEDE_COUNT  default: 25000 (approximately 1%)
-  SYSTIVRA_BASE_URL       default: http://127.0.0.1:18093
+  FUMISHIRU_BASE_URL       default: http://127.0.0.1:18093
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DATABASE = os.environ.get("PHASE4_FACT_DB", "systivra")
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18093")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18093")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
 FACT_COUNT = int(os.environ.get("PHASE4_FACT_COUNT", "2500000"))
 SUPERSEDE_COUNT = int(os.environ.get("PHASE4_SUPERSEDE_COUNT", "25000"))
 COPY_BATCH = int(os.environ.get("PHASE4_FACT_COPY_BATCH", "5000"))

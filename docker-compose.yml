@@ -52,13 +52,13 @@ services:
       dockerfile: deployment/docker/Dockerfile
     environment:
       DATABASE_URL: postgres://systivra_app@db:5432/systivra
-      RUST_LOG: info,systivra_api=debug
+      RUST_LOG: info,fumishiru_api=debug
       PORT: "8080"
       # 開発用の固定値。本番では Secrets から注入し、必ず 32 バイト以上にする。
       SESSION_SECRET: "${SESSION_SECRET:?SESSION_SECRET is required}"
       SESSION_COOKIE_SECURE: "false"
       PUBLIC_BASE_URL: http://localhost:3000
-      SYSTIVRA_DATA_DIR: /data
+      FUMISHIRU_DATA_DIR: /data
       NEO4J_URI: bolt://neo4j:7687
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: "${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}"
@@ -88,11 +88,11 @@ services:
       dockerfile: deployment/docker/Dockerfile
     # worker は別ロールで動かす（detail/02 §0.1）。API と同じロールにしない。
     # イメージの ENTRYPOINT は API なので、worker は entrypoint ごと差し替える。
-    entrypoint: ["systivra-worker"]
+    entrypoint: ["fumishiru-worker"]
     environment:
       DATABASE_URL: postgres://systivra_scheduler@db:5432/systivra
       RUST_LOG: info
-      SYSTIVRA_DATA_DIR: /data
+      FUMISHIRU_DATA_DIR: /data
       NEO4J_URI: bolt://neo4j:7687
       NEO4J_USER: neo4j
       NEO4J_PASSWORD: "${NEO4J_PASSWORD:?NEO4J_PASSWORD is required}"

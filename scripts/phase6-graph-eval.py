@@ -5,7 +5,7 @@
 Neo4j（bolt://localhost:7687）が起動済み。worker は本スクリプトが一時起動する。
 
   PGHOST=localhost PGUSER=sainm PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-graph-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-graph-eval.py
 
 実測:
   - derive が同じ transaction で PG graph_meta と outbox へ書く
@@ -117,14 +117,14 @@ def main() -> int:
     env.update({
         "DATABASE_URL": f"postgres://systivra_scheduler@localhost:5432/{p6.DB}",
         "WORKER_TICK_SEC": "1",
-        "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+        "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
         "NEO4J_URI": os.environ.get("NEO4J_URI", "bolt://localhost:7687"),
         "NEO4J_USER": os.environ.get("NEO4J_USER", "neo4j"),
         "NEO4J_PASSWORD": os.environ.get("NEO4J_PASSWORD", "neo4j"),
     })
     env.pop("NEO4J_DISABLED", None)
     worker = subprocess.Popen(
-        [str(ROOT / "target" / "debug" / "systivra-worker")],
+        [str(ROOT / "target" / "debug" / "fumishiru-worker")],
         cwd=str(ROOT), env=env,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )

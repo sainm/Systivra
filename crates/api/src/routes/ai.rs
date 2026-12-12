@@ -361,7 +361,7 @@ pub(crate) async fn mcp_rpc(
             "id": id,
             "result": {
                 "protocolVersion": "2024-11-05",
-                "serverInfo": {"name": "systivra", "version": "0.1.0"},
+                "serverInfo": {"name": "fumishiru", "version": "0.1.0"},
                 "capabilities": {"tools": {}}
             }
         }))),

@@ -6,6 +6,7 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import os
+import secrets
 import pathlib
 import subprocess
 import sys
@@ -23,7 +24,8 @@ LLM_BASE = f"http://127.0.0.1:{LLM_PORT}"
 WEB_BASE = f"http://localhost:{WEB_PORT}"
 PROJECT_ID = "22222222-2222-4222-8222-222222222222"
 LOGIN_ID = "alice"
-PASSWORD = "SystivraDemo1!"
+PASSWORD = secrets.token_urlsafe(24)
+SESSION_TEST_SECRET = secrets.token_hex(32)
 MOCK_SERVER = ROOT / "scripts" / "mock-mcp-server.py"
 LLM_TRACE = ROOT / "data" / "phase7-mcp" / "llm-trace.jsonl"
 REPORT: dict = {}
@@ -92,6 +94,7 @@ def prepare_db() -> None:
         capture_output=True,
     )
     env = dict(os.environ, PGDATABASE=DB)
+    env["SEED_PASSWORD"] = PASSWORD
     env["PATH"] = f"{pathlib.Path.home()}/.cargo/bin:{env.get('PATH', '')}"
     subprocess.run(
         [str(ROOT / "scripts" / "seed-dev.sh")],
@@ -255,15 +258,15 @@ def main() -> int:
             {
                 "PORT": str(API_PORT),
                 "DATABASE_URL": f"postgres://systivra_app@localhost:5432/{DB}",
-                "SESSION_SECRET": "phase7-mcp-secret-0123456789abcdef0123456789abcdef",
+                "SESSION_SECRET": SESSION_TEST_SECRET,
                 "SESSION_COOKIE_SECURE": "false",
                 "PUBLIC_BASE_URL": API_BASE,
-                "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+                "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
                 "NEO4J_DISABLED": "1",
             }
         )
         api = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-api")],
+            [str(ROOT / "target" / "debug" / "fumishiru-api")],
             env=api_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -274,12 +277,12 @@ def main() -> int:
             {
                 "DATABASE_URL": f"postgres://systivra_scheduler@localhost:5432/{DB}",
                 "WORKER_TICK_SEC": "1",
-                "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+                "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
                 "NEO4J_DISABLED": "1",
             }
         )
         worker = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-worker")],
+            [str(ROOT / "target" / "debug" / "fumishiru-worker")],
             env=worker_env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

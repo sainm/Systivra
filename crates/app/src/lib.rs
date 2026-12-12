@@ -50,6 +50,15 @@ use store::Store;
 pub const MAX_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
 pub const DEFAULT_UPLOAD_TTL_SECONDS: i64 = 900;
 
+// The old environment names remain aliases for in-place upgrades.
+pub(crate) fn branded_path(primary: &str, legacy: &str) -> Option<PathBuf> {
+    [primary, legacy]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .find(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
 #[derive(Clone)]
 pub struct App {
     store: Store,
@@ -60,9 +69,8 @@ pub struct App {
 
 impl App {
     pub fn new(store: Store) -> Self {
-        let data_dir = std::env::var("SYSTIVRA_DATA_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("data"));
+        let data_dir = branded_path("FUMISHIRU_DATA_DIR", "SYSTIVRA_DATA_DIR")
+            .unwrap_or_else(|| PathBuf::from("data"));
         Self {
             store,
             data_dir,

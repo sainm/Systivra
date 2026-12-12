@@ -37,7 +37,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr).await?;
 
-    tracing::info!(%addr, "systivra-api listening");
+    tracing::info!(%addr, "fumishiru-api listening");
 
     axum::serve(
         listener,
@@ -52,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn init_tracing() {
     use tracing_subscriber::{fmt, EnvFilter};
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info,systivra_api=debug"));
+        .unwrap_or_else(|_| EnvFilter::new("info,fumishiru_api=debug"));
     fmt().with_env_filter(filter).with_target(true).init();
 }
 

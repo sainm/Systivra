@@ -107,8 +107,8 @@
 - 1440px: 解析状態、品質警告、Symbol 表、Fact 表、evidence 詳細を表示。
 - 607px: `code-layout` が 1 列へ縦積み。
 - 登録済みリポジトリの選択肢と選択中 chip の双方で `GIT` kind を表示する。
-- スクリーンショット: `/tmp/systivra-phase4-code-1440.png`、
-  `/tmp/systivra-phase4-code-607.png`。
+- スクリーンショット: `/tmp/fumishiru-phase4-code-1440.png`、
+  `/tmp/fumishiru-phase4-code-607.png`。
 
 ### 2.4 Git 同期 E2E
 
@@ -219,7 +219,7 @@
   byte 位置は有効だが、evidence locator の revision は親版のままである。
 - quote は NFC で保存する。元ファイルが NFC でない場合、位置は保持できても
   quote の完全一致を別途検証する必要がある。
-- `DIR` / `SNAPSHOT` とローカル Git は `SYSTIVRA_DATA_DIR` 配下に限定する。
+- `DIR` / `SNAPSHOT` とローカル Git は `FUMISHIRU_DATA_DIR` 配下に限定する。
   `GIT_ALLOW_REMOTE=1` のときだけ許可する HTTP(S) / SSH / `git://` は、URL に
   資格情報を埋め込まず Git credential helper に委ねる。
 - 一時検証 DB は完了後に破棄する。永続する証拠は本記録、golden fixture、
@@ -238,8 +238,8 @@ cargo test --workspace
 cargo run -p api --bin openapi -- --check
 
 # API / worker を起動後
-SYSTIVRA_PROJECT_ID=22222222-2222-4222-8222-222222222222 python3 scripts/phase4-eval.py
-SYSTIVRA_PROJECT_ID=22222222-2222-4222-8222-222222222222 python3 scripts/phase4-git-eval.py
+FUMISHIRU_PROJECT_ID=22222222-2222-4222-8222-222222222222 python3 scripts/phase4-eval.py
+FUMISHIRU_PROJECT_ID=22222222-2222-4222-8222-222222222222 python3 scripts/phase4-git-eval.py
 PHASE4_SCALE_FILES=13000 python3 scripts/phase4-scale-eval.py
 cd apps/web && npm run check:i18n && npm run gen:api && npm run build
 cd apps/web && npm run check:ui:phase4
@@ -248,7 +248,7 @@ cd apps/web && npm run check:ui:phase4
 ./scripts/run-phase4-fact-scale.sh
 ```
 
-各評価は `SYSTIVRA_BASE_URL`、`SYSTIVRA_LOGIN_ID`、`SYSTIVRA_PASSWORD` を共通で使う。
+各評価は `FUMISHIRU_BASE_URL`、`FUMISHIRU_LOGIN_ID`、`FUMISHIRU_PASSWORD` を共通で使う。
 `phase4-eval.py` は `PHASE4_TAG`、性能評価は `PHASE4_SCALE_FILES` / `PHASE4_SCALE_TAG`、
 Fact 評価は `PHASE4_FACT_COUNT` / `PHASE4_SUPERSEDE_COUNT` で変更できる。
 

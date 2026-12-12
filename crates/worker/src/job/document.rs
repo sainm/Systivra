@@ -41,7 +41,7 @@ pub(super) async fn parse(app: &App, job: &app::JobRow) -> Result<(), app::AppEr
         return process_pptx(app, &target, &bytes, start_page, start_chunks).await;
     }
     let temp = std::env::temp_dir().join(format!(
-        "systivra-{}-{}.pdf",
+        "fumishiru-{}-{}.pdf",
         target.job_id, target.claim.attempt
     ));
     tokio::fs::write(&temp, &bytes).await?;

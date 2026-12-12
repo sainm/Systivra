@@ -11,7 +11,8 @@ import { chromium } from "playwright-core";
 const chrome =
   process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15206";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 const projectName = process.env.PROJECT_NAME ?? "顧客管理システム";
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });

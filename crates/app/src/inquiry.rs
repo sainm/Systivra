@@ -1050,7 +1050,7 @@ impl App {
     ) -> Result<Vec<u8>, AppError> {
         let view = self.inquiry_view(auth, project, inquiry_id).await?;
         crate::report::render_text_pdf(
-            "Systivra 変更影響問合せレポート",
+            "Fumishiru 変更影響問合せレポート",
             &render_inquiry_markdown(&view),
         )
     }

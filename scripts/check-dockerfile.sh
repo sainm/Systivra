@@ -49,8 +49,8 @@ for dir in "$ROOT"/crates/*/; do
 done
 
 say "== 実行ファイル名 =="
-for bin in systivra-api systivra-worker; do
-  crate="${bin#systivra-}"
+for bin in fumishiru-api fumishiru-worker; do
+  crate="${bin#fumishiru-}"
   if grep -q "name = \"$bin\"" "$ROOT/crates/$crate/Cargo.toml" 2>/dev/null \
      || ls "$ROOT/crates/$crate/src/main.rs" >/dev/null 2>&1; then
     ok "$bin は crates/$crate に存在"

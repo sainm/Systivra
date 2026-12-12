@@ -1,6 +1,8 @@
-# Systivra
+# Fumishiru（文標／ふみしる）
 
 Software Engineering Intelligence Platform — 設計書・ソースコード・データベース・テストを「証拠」でつなぎ、改修の影響範囲を計算・検証・監査できるようにする分析基盤。
+
+既存環境を引き継ぐ場合は [名称変更とアップグレード](deployment/rename-fumishiru-ja.md) を参照してください。
 
 ## 設計文書
 
@@ -164,16 +166,16 @@ python3 scripts/phase5-golden-eval.py                     # 20 変更 Golden set
 cd apps/web && npm run check:ui:phase5                     # 影響 Draft 画面（要 API + Vite）
 cd apps/web && npm run check:ui:phase5-inquiry             # 問い合わせ 5 セクション / 計画作成（要 API + Vite）
 python3 scripts/phase6-runner-eval.py                     # SAMPLE 站点 + 100 ケース 4 並列の実測（要 API + worker + Chrome）
-SYSTIVRA_PDF_FONT=/path/to/NotoSansJP-Regular.ttf \
+FUMISHIRU_PDF_FONT=/path/to/NotoSansJP-Regular.ttf \
   python3 scripts/phase5-inquiry-eval.py                  # Q-01 SSE / 曖昧停止 / Markdown / PDF（要 API + worker）
 python3 scripts/retrieval-eval.py                         # Retrieval Engine Phase 2（並び一致・戦略・trace）
 # 専用のテスト DB と API / worker を用意してから実行する。
 # DOCX 章・過去版・関係根拠（専用のテスト認証情報を環境変数で事前に設定）
-# SYSTIVRA_TEST_LOGIN_ID / SYSTIVRA_TEST_PASSWORD
-SYSTIVRA_RETRIEVAL_TEST_DB=<test-db> python3 scripts/retrieval-scope-eval.py
+# FUMISHIRU_TEST_LOGIN_ID / FUMISHIRU_TEST_PASSWORD
+FUMISHIRU_RETRIEVAL_TEST_DB=<test-db> python3 scripts/retrieval-scope-eval.py
 python3 scripts/rag-seed-doc-eval.py                      # 文書 → コード実体のシード解決（要 API + worker・cupsfilter）
 python3 scripts/phase6-test-eval.py                       # ルール / 派生 / 承認 / 環境ロック / 被覆 / 欠陥（要 API + worker）
-python3 scripts/phase7-eval.py                            # 要 API + worker と SYSTIVRA_PASSWORD（テスト利用者）
+python3 scripts/phase7-eval.py                            # 要 API + worker と FUMISHIRU_PASSWORD（テスト利用者）
 python3 scripts/phase7-agent-loop-eval.py                 # ツール呼び出しループ（独立 DB + mock LLM。既存サービスに触れない）
 python3 scripts/job-cancel-eval.py                        # ジョブ / Agent run 取消（独立 DB + mock LLM + UI 1440/607）
 cargo test -p engine-test --test golden_phase6            # 合成 300 ルール → 900 組以上のデータ
@@ -209,12 +211,12 @@ createdb systivra
 # API（Vite の proxy 先は 18080）
 PORT=18080 DATABASE_URL=postgres://systivra_app@localhost:5432/systivra \
 SESSION_SECRET=$(openssl rand -hex 32) SESSION_COOKIE_SECURE=false \
-PUBLIC_BASE_URL=http://127.0.0.1:18080 SYSTIVRA_DATA_DIR=$PWD/data \
-  cargo run --bin systivra-api
+PUBLIC_BASE_URL=http://127.0.0.1:18080 FUMISHIRU_DATA_DIR=$PWD/data \
+  cargo run --bin fumishiru-api
 
 # worker（別ロール）
 DATABASE_URL=postgres://systivra_scheduler@localhost:5432/systivra \
-WORKER_TICK_SEC=1 SYSTIVRA_DATA_DIR=$PWD/data cargo run --bin systivra-worker
+WORKER_TICK_SEC=1 FUMISHIRU_DATA_DIR=$PWD/data cargo run --bin fumishiru-worker
 
 # 画面
 cd apps/web && npm run dev     # http://localhost:15173

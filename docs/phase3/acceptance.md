@@ -75,8 +75,8 @@ Neo4j: `bolt://localhost:7687`（ローカル Community。認証は開発用で�
 - グラフブラウザ: 実体検索、型フィルタ、SVG サブグラフ、祖先 / 子孫、再構築。
 - Ontology: 56 実体型 / 27 関係型の表、版公開。公開ごとに新 version が PUBLISHED、旧版は DEPRECATED。
 - 1440px と 607px で確認。607px では一覧と詳細が縦積み（`gridTemplateColumns` 1 列）。
-- スクリーンショット: `/tmp/systivra-phase3-graph-1440.png`、
-  `/tmp/systivra-phase3-ontology-1440.png`、`/tmp/systivra-phase3-graph-607.png`。
+- スクリーンショット: `/tmp/fumishiru-phase3-graph-1440.png`、
+  `/tmp/fumishiru-phase3-ontology-1440.png`、`/tmp/fumishiru-phase3-graph-607.png`。
 - Phase 1 / Phase 2 のブラウザ受入も再実行し、回帰なし（Phase 2 の記録は `docs/phase2/acceptance.md`）。
 
 ---
@@ -160,8 +160,9 @@ Neo4j: `bolt://localhost:7687`（ローカル Community。認証は開発用で�
 PGHOST=localhost PGUSER=postgres ./scripts/verify-db.sh
 
 # API / worker / Neo4j / Vite を起動した状態で
-curl -s -c /tmp/c.txt -H 'Content-Type: application/json' \
-  -d '{"login_id":"alice","password":"SystivraDemo1!"}' \
+python3 -c 'import json, os; print(json.dumps({"login_id": "alice", "password": os.environ["FUMISHIRU_PASSWORD"]}))' \
+  | curl -s -c /tmp/c.txt -H 'Content-Type: application/json' \
+  --data-binary @- \
   http://127.0.0.1:18080/api/v1/auth/login
 
 PID=22222222-2222-4222-8222-222222222222

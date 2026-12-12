@@ -5,7 +5,7 @@
 AI は **未設定のまま** 実行し、生成物を作らないこと（AI_UNAVAILABLE）を先に確かめる。
 
   PGHOST=localhost PGUSER=<admin> PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase7-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase7-eval.py
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18086")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ.get("FUMISHIRU_PASSWORD")
 DB = os.environ.get("PGDATABASE", "systivra")
 VIEWER_ID = "44444444-4444-4444-8444-444444444444"
 REPORT: dict = {}
@@ -117,7 +117,7 @@ def reset() -> None:
 
 def main() -> int:
     if not PASSWORD:
-        raise SystemExit("Set SYSTIVRA_PASSWORD to the disposable test account password.")
+        raise SystemExit("Set FUMISHIRU_PASSWORD to the disposable test account password.")
     reset()
     client = Client()
     login = client.must("POST", "/auth/login", {"login_id": LOGIN_ID, "password": PASSWORD})

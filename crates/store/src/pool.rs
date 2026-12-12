@@ -61,7 +61,7 @@ impl Store {
         Ok(())
     }
 
-    /// マイグレーションを適用する。起動時ではなく `systivra-migrate` から呼ぶ。
+    /// マイグレーションを適用する。起動時ではなく `fumishiru-migrate` から呼ぶ。
     pub async fn migrate(&self, dir: &str) -> Result<(), StoreError> {
         let migrator = sqlx::migrate::Migrator::new(std::path::Path::new(dir)).await?;
         migrator.run(&self.pool).await?;

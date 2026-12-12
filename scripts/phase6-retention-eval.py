@@ -5,7 +5,7 @@
 worker が起動済み。Runner と SAMPLE サイトは本スクリプトが起動・停止する。
 
   PGHOST=localhost PGUSER=sainm PGDATABASE=systivra_phase6_verify \
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-retention-eval.py
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18088 python3 scripts/phase6-retention-eval.py
 
 実測項目:
   - trace 20 MB 上限（評価は 2 KB に縮小）→ TRUNCATED 記録
@@ -205,11 +205,11 @@ def main() -> int:
         env.update({
             "DATABASE_URL": f"postgres://systivra_scheduler@localhost:5432/{DB}",
             "WORKER_TICK_SEC": "1",
-            "SYSTIVRA_DATA_DIR": str(ROOT / "data"),
+            "FUMISHIRU_DATA_DIR": str(ROOT / "data"),
             "NEO4J_DISABLED": "1",
         })
         worker = subprocess.Popen(
-            [str(ROOT / "target" / "debug" / "systivra-worker")],
+            [str(ROOT / "target" / "debug" / "fumishiru-worker")],
             cwd=str(ROOT), env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )

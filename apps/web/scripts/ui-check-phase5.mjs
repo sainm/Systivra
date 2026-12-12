@@ -8,7 +8,8 @@ import { chromium } from "playwright-core";
 
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 const projectId = process.env.PROJECT_ID ?? "22222222-2222-4222-8222-222222222222";
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
@@ -87,7 +88,7 @@ try {
   );
   assert.ok(diffEvidence >= diffItems, "each item needs at least one evidence block");
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: "/tmp/systivra-phase5-impact-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase5-impact-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
@@ -96,7 +97,7 @@ try {
     return getComputedStyle(element).gridTemplateColumns.split(" ").length;
   });
   assert.equal(seedColumns, 1, "impact seed layout must stack on narrow viewport");
-  await page.screenshot({ path: "/tmp/systivra-phase5-impact-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase5-impact-607.png", fullPage: false });
 
   console.log(
     JSON.stringify({

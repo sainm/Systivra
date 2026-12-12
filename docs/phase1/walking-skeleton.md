@@ -63,11 +63,11 @@ psql -d systivra -f deployment/postgres/roles.sql
 # 2. API / worker / web
 PORT=18080 DATABASE_URL=postgres://systivra_app@localhost:5432/systivra \
 SESSION_SECRET=$(openssl rand -hex 32) SESSION_COOKIE_SECURE=false \
-PUBLIC_BASE_URL=http://127.0.0.1:18080 SYSTIVRA_DATA_DIR=$PWD/data \
-  cargo run --bin systivra-api
+PUBLIC_BASE_URL=http://127.0.0.1:18080 FUMISHIRU_DATA_DIR=$PWD/data \
+  cargo run --bin fumishiru-api
 
 DATABASE_URL=postgres://systivra_scheduler@localhost:5432/systivra \
-WORKER_TICK_SEC=1 SYSTIVRA_DATA_DIR=$PWD/data cargo run --bin systivra-worker
+WORKER_TICK_SEC=1 FUMISHIRU_DATA_DIR=$PWD/data cargo run --bin fumishiru-worker
 
 cd apps/web && npm ci && npm run dev   # http://localhost:15173
 
@@ -75,4 +75,4 @@ cd apps/web && npm ci && npm run dev   # http://localhost:15173
 cd apps/web && WEB_BASE=http://localhost:15173 node scripts/e2e.mjs
 ```
 
-初期アカウント：`alice` / `SystivraDemo1!`（`scripts/seed-dev.sh`、開発専用）。
+初期アカウント：`alice`、パスワードは `環境変数 `SEED_PASSWORD` に設定した値`（`scripts/seed-dev.sh`、開発専用）。

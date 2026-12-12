@@ -1,5 +1,5 @@
 {
-  "app.name": "Systivra",
+  "app.name": "Fumishiru",
   "app.tagline": "証拠でつなぐ、変更影響の分析基盤",
   "nav.workspace": "ワークスペース",
   "nav.projects": "プロジェクト",
@@ -224,7 +224,7 @@
   "code.syncing": "同期中…",
   "code.analyze": "解析を実行",
   "code.analyzing": "解析中…",
-  "code.pathHint": "例: data/repositories/phase4-sample。API が読めるのは SYSTIVRA_DATA_DIR 配下だけです。",
+  "code.pathHint": "例: data/repositories/phase4-sample。API が読めるのは FUMISHIRU_DATA_DIR 配下だけです。",
   "code.revisions": "コード版",
   "code.noRevisions": "コード版がありません。",
   "code.syncHint": "リポジトリを登録し、版を同期してください。",

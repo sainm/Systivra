@@ -3,7 +3,8 @@ import { chromium } from "playwright-core";
 
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const context = await browser.newContext({
@@ -38,7 +39,7 @@ try {
   assert.ok(nodeCount >= 1, "subgraph must render nodes");
   await page.locator(".tree-item").first().click();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/tmp/systivra-phase3-graph-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase3-graph-1440.png", fullPage: false });
 
   await page.getByRole("link", { name: "Ontology を開く" }).click();
   await page.waitForURL(/\/ontology$/);
@@ -49,7 +50,7 @@ try {
   await page.fill('input[placeholder*="v1.1"]', publishVersion);
   await page.getByRole("button", { name: "公開" }).click();
   await page.locator(".chip", { hasText: publishVersion }).first().waitFor({ timeout: 30_000 });
-  await page.screenshot({ path: "/tmp/systivra-phase3-ontology-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase3-ontology-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.goto(`${base}/projects/22222222-2222-4222-8222-222222222222/graph`, {
@@ -60,7 +61,7 @@ try {
     return getComputedStyle(element).gridTemplateColumns.split(" ").length;
   });
   assert.equal(columns, 1, "graph layout must stack on narrow viewport");
-  await page.screenshot({ path: "/tmp/systivra-phase3-graph-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase3-graph-607.png", fullPage: false });
 
   console.log(JSON.stringify({ entityCount, nodeCount, typeRows, publishVersion, errors }));
   assert.equal(errors.length, 0, errors.join("\n"));

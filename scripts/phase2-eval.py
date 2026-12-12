@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import statistics
 import time
 import urllib.error
@@ -361,12 +362,14 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:18080")
     parser.add_argument("--login", default="alice")
-    parser.add_argument("--password", default="SystivraDemo1!")
+    parser.add_argument("--password", default=os.environ.get("FUMISHIRU_PASSWORD"))
     parser.add_argument("--project-id", default="22222222-2222-4222-8222-222222222222")
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--skip-ingest", action="store_true")
     parser.add_argument("--output", default=None)
     args = parser.parse_args()
+    if not args.password:
+        parser.error("set FUMISHIRU_PASSWORD or supply --password")
 
     data_dir = Path(args.data_dir).resolve()
     corpus_dir = data_dir / f"phase2-eval-{RUN}"

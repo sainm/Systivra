@@ -318,7 +318,7 @@ impl App {
         self.store().append_audit(tx, &store::AuditDraft {
             project_id: Some(target.project_id.0),
             actor_type: "SYSTEM".into(),
-            actor_id: "systivra-worker".into(),
+            actor_id: "fumishiru-worker".into(),
             action: action.into(),
             target_type: Some("document".into()),
             target_id: Some(target.document_id.to_string()),

@@ -70,7 +70,7 @@ try {
   await errorPage
     .getByText("この SSO アカウントは製品に紐付いていません")
     .waitFor({ timeout: 15_000 });
-  await errorPage.screenshot({ path: "/tmp/systivra-phase8-sso-error-1440.png", fullPage: false });
+  await errorPage.screenshot({ path: "/tmp/fumishiru-phase8-sso-error-1440.png", fullPage: false });
   await errorContext.close();
 
   const context = await browser.newContext({
@@ -83,13 +83,13 @@ try {
   const sso = page.getByRole("link", { name: `${providerLabel} でサインイン` });
   await sso.waitFor({ timeout: 15_000 });
   assert.ok(await page.locator("#password").isVisible(), "password login must stay visible");
-  await page.screenshot({ path: "/tmp/systivra-phase8-sso-login-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase8-sso-login-1440.png", fullPage: false });
 
   await sso.click();
   await page.getByRole("heading", { name: "プロジェクト" }).waitFor({ timeout: 30_000 });
   const landed = new URL(page.url()).pathname;
   assert.equal(landed, "/", "SSO login must return to the app root");
-  await page.screenshot({ path: "/tmp/systivra-phase8-sso-after-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase8-sso-after-1440.png", fullPage: false });
 
   await page.goto(`${base}/security`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "セキュリティ" }).waitFor();
@@ -98,7 +98,7 @@ try {
   assert.ok(sessionRows >= 1, "current session must be listed");
   await page.getByRole("button", { name: "他の端末をサインアウト" }).click();
   await page.getByText(/件失効しました/).waitFor({ timeout: 15_000 });
-  await page.screenshot({ path: "/tmp/systivra-phase8-security-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase8-security-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
@@ -107,7 +107,7 @@ try {
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   assert.equal(securityOverflow, false, "security page must not overflow at 607px");
-  await page.screenshot({ path: "/tmp/systivra-phase8-security-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase8-security-607.png", fullPage: false });
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/users`, { waitUntil: "networkidle" });
@@ -115,7 +115,7 @@ try {
   await page.locator("table.data tbody tr").first().waitFor({ timeout: 15_000 });
   const memberRows = await page.locator("table.data tbody tr").count();
   assert.ok(memberRows >= 1, "project members must be listed");
-  await page.screenshot({ path: "/tmp/systivra-phase8-users-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase8-users-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
@@ -124,7 +124,7 @@ try {
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   assert.equal(usersOverflow, false, "users page must not overflow at 607px");
-  await page.screenshot({ path: "/tmp/systivra-phase8-users-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase8-users-607.png", fullPage: false });
 
   const narrowContext = await browser.newContext({
     viewport: { width: 607, height: 900 },
@@ -140,7 +140,7 @@ try {
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   assert.equal(overflow, false, "login page must not overflow at 607px");
-  await narrowPage.screenshot({ path: "/tmp/systivra-phase8-sso-login-607.png", fullPage: false });
+  await narrowPage.screenshot({ path: "/tmp/fumishiru-phase8-sso-login-607.png", fullPage: false });
   await narrowContext.close();
 
   console.log(

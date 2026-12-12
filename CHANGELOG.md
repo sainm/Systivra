@@ -1,5 +1,12 @@
 # Changelog
 
+
+## Unreleased
+
+- 製品名を Fumishiru（文標）に統一。Web・API／MCP の表示名、実行ファイル、設定例、運用テンプレートを更新した。
+- 既存環境の DB・Cookie・外部連携の識別子は維持。旧データ／フォント設定の互換経路と [アップグレード手順](deployment/rename-fumishiru-ja.md) を追加。
+
+
 ## 2026-11-20 — Retrieval Engine Phase 3（跨文档检索）
 
 ### Added

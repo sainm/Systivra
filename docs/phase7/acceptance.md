@@ -177,8 +177,8 @@
   まだ使えるように見える（実測: 5 セル、「使用済み」が 1 件以上）。
 - エディタ: 例 4 ノード → ドラッグ移動 → 承認ノード追加（5 件）→ 保存で v2。
   1440px / 607px。607px で 1 列へ縦積み。
-- スクリーンショット: `/tmp/systivra-phase7-ai-1440.png`、
-  `/tmp/systivra-phase7-ai-607.png`。
+- スクリーンショット: `/tmp/fumishiru-phase7-ai-1440.png`、
+  `/tmp/fumishiru-phase7-ai-607.png`。
 
 ---
 
@@ -253,8 +253,8 @@ GRANT を足して解消した（書込みは与えない）。既存 DB は `ro
   `tests_executed=false` は変更しない。
 - UI は推定層を既定で閉じ、展開時に `INFERRED / claim / confidence / basis` を表示する。
   再読込後も同じ状態で、1440 / 607px の主表件数は不変、横 overflow 0。
-  スクリーンショット: `/tmp/systivra-phase7-inquiry-1440.png`、
-  `/tmp/systivra-phase7-inquiry-607.png`。
+  スクリーンショット: `/tmp/fumishiru-phase7-inquiry-1440.png`、
+  `/tmp/fumishiru-phase7-inquiry-607.png`。
 
 実測結果: `data/phase7-eval/agent-loop.json`。
 
@@ -391,13 +391,13 @@ psql -d <db> -f deployment/postgres/roles.sql
 # API / worker（AI 未設定のまま）
 PORT=18086 DATABASE_URL=postgres://systivra_app@localhost:5432/<db> \
 SESSION_SECRET=$(openssl rand -hex 32) SESSION_COOKIE_SECURE=false \
-PUBLIC_BASE_URL=http://127.0.0.1:18086 SYSTIVRA_DATA_DIR=$PWD/data \
-  ./target/debug/systivra-api
+PUBLIC_BASE_URL=http://127.0.0.1:18086 FUMISHIRU_DATA_DIR=$PWD/data \
+  ./target/debug/fumishiru-api
 DATABASE_URL=postgres://systivra_scheduler@localhost:5432/<db> WORKER_TICK_SEC=1 \
-SYSTIVRA_DATA_DIR=$PWD/data ./target/debug/systivra-worker
+FUMISHIRU_DATA_DIR=$PWD/data ./target/debug/fumishiru-worker
 
 PGHOST=localhost PGUSER=<admin> PGDATABASE=<db> \
-SYSTIVRA_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase7-eval.py
+FUMISHIRU_BASE_URL=http://127.0.0.1:18086 python3 scripts/phase7-eval.py
 
 cd apps/web && WEB_BASE=http://localhost:15200 npm run check:ui:phase7
 

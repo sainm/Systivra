@@ -19,11 +19,11 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18093")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
-PROJECT_ID = os.environ.get("SYSTIVRA_PROJECT_ID")
-DATA_DIR = pathlib.Path(os.environ.get("SYSTIVRA_DATA_DIR", ROOT / "data"))
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18093")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
+PROJECT_ID = os.environ.get("FUMISHIRU_PROJECT_ID")
+DATA_DIR = pathlib.Path(os.environ.get("FUMISHIRU_DATA_DIR", ROOT / "data"))
 TAG = os.environ.get("PHASE4_GIT_TAG", f"git-{int(time.time())}")
 SOURCE = DATA_DIR / f"git-eval-src-{TAG}"
 BARE = DATA_DIR / "repositories" / f"git-eval-{TAG}.git"

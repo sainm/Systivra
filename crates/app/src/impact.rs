@@ -1589,7 +1589,7 @@ impl App {
         impact_id: Uuid,
     ) -> Result<Vec<u8>, AppError> {
         let markdown = self.impact_markdown(auth, project, impact_id).await?;
-        crate::report::render_text_pdf("Systivra 変更影響レポート", &markdown)
+        crate::report::render_text_pdf("Fumishiru 変更影響レポート", &markdown)
     }
 }
 

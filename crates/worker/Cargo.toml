@@ -35,7 +35,7 @@ engine-graph.workspace = true
 engine-code.workspace = true
 
 [[bin]]
-name = "systivra-worker"
+name = "fumishiru-worker"
 path = "src/main.rs"
 
 [lib]

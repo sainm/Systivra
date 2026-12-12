@@ -4,7 +4,8 @@ import { chromium } from "playwright-core";
 
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const context = await browser.newContext({
@@ -54,7 +55,7 @@ try {
   const detailText = await page.locator(".chunk-text").first().innerText();
   assert.ok(detailText.length > 0, "chunk detail must render");
   const explorerHref = page.url();
-  await page.screenshot({ path: "/tmp/systivra-phase2-explorer-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase2-explorer-1440.png", fullPage: false });
 
   await page.getByRole("link", { name: "索引管理" }).click();
   await page.waitForURL(/\/indexes$/);
@@ -65,7 +66,7 @@ try {
     (await page.locator("table.data tbody tr", { hasText: "READY" }).count()) >= 1,
     "at least one READY build expected",
   );
-  await page.screenshot({ path: "/tmp/systivra-phase2-indexes-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase2-indexes-1440.png", fullPage: false });
 
   await page.getByRole("link", { name: "ナレッジ検索" }).click();
   await page.waitForURL(/\/search$/);
@@ -75,7 +76,7 @@ try {
   await page.locator(".result-inspect").first().waitFor({ timeout: 30_000 });
   const inspectChips = await page.locator(".result-inspect .chip").count();
   assert.ok(inspectChips >= 2, "inspection must show score details");
-  await page.screenshot({ path: "/tmp/systivra-phase2-inspect-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase2-inspect-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.goto(explorerHref, { waitUntil: "networkidle" });
@@ -85,7 +86,7 @@ try {
     return getComputedStyle(element).gridTemplateColumns.split(" ").length;
   });
   assert.equal(columns, 1, "explorer must stack on narrow viewport");
-  await page.screenshot({ path: "/tmp/systivra-phase2-explorer-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase2-explorer-607.png", fullPage: false });
 
   console.log(
     JSON.stringify({

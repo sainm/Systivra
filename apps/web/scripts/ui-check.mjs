@@ -88,13 +88,13 @@ try {
   assert.ok(!/sha256:/.test(drawerText), "quote_hash must not be visible in the drawer");
   const widthOpen = (await page.locator(".results-pane").boundingBox())?.width ?? 0;
   assert.ok(widthClosed > widthOpen, `results should be wider without drawer (${widthClosed} > ${widthOpen})`);
-  await page.screenshot({ path: "/tmp/systivra-search-open-1440.png" });
+  await page.screenshot({ path: "/tmp/fumishiru-search-open-1440.png" });
 
   await page.keyboard.press("Escape");
   await page.locator(".search-drawer").waitFor({ state: "detached" });
   const widthAfterClose = (await page.locator(".results-pane").boundingBox())?.width ?? 0;
   assert.equal(widthAfterClose, widthClosed, "results pane should return to full width");
-  await page.screenshot({ path: "/tmp/systivra-search-closed-1440.png" });
+  await page.screenshot({ path: "/tmp/fumishiru-search-closed-1440.png" });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
@@ -106,7 +106,7 @@ try {
   const drawerPosition = await page.locator(".search-drawer").evaluate((element) => getComputedStyle(element).position);
   assert.equal(drawerPosition, "fixed", "narrow drawer must be a fixed sheet");
   assert.equal(await page.locator(".drawer-backdrop").evaluate((element) => getComputedStyle(element).display), "block");
-  await page.screenshot({ path: "/tmp/systivra-search-drawer-607.png" });
+  await page.screenshot({ path: "/tmp/fumishiru-search-drawer-607.png" });
   await page.getByRole("button", { name: "閉じる" }).click();
   await page.locator(".search-drawer").waitFor({ state: "detached" });
   const scrollAfter = await page.evaluate(() => window.scrollY);
@@ -147,7 +147,7 @@ try {
   assert.equal(errors.length, 0, errors.join("\n"));
 } catch (error) {
   console.error(error);
-  await page.screenshot({ path: "/tmp/systivra-ui-check-failure.png", fullPage: true });
+  await page.screenshot({ path: "/tmp/fumishiru-ui-check-failure.png", fullPage: true });
   console.error(JSON.stringify({ errors }, null, 2));
   process.exitCode = 1;
 } finally {

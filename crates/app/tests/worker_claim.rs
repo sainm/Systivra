@@ -1,5 +1,5 @@
 //! Run against an empty disposable database with the repository migrations and roles.
-//! Set SYSTIVRA_JOB_TEST_DATABASE_URL (scheduler) and SYSTIVRA_JOB_TEST_APP_DATABASE_URL (API).
+//! Set FUMISHIRU_JOB_TEST_DATABASE_URL (scheduler) and FUMISHIRU_JOB_TEST_APP_DATABASE_URL (API).
 //! Run with cargo test -p app --test worker_claim -- --ignored.
 
 use app::{App, AppError, ParsePage, ParseTarget};
@@ -20,11 +20,11 @@ fn assert_lost<T: std::fmt::Debug>(result: Result<T, AppError>) {
 }
 
 #[tokio::test]
-#[ignore = "requires SYSTIVRA_JOB_TEST_DATABASE_URL and an empty migrated PostgreSQL database"]
+#[ignore = "requires FUMISHIRU_JOB_TEST_DATABASE_URL and an empty migrated PostgreSQL database"]
 async fn stale_parse_claim_cannot_write_and_cancel_is_atomic() {
-    let url = std::env::var("SYSTIVRA_JOB_TEST_DATABASE_URL").expect("disposable database URL");
+    let url = std::env::var("FUMISHIRU_JOB_TEST_DATABASE_URL").expect("disposable database URL");
     let app = App::new(Store::connect(&url).await.unwrap());
-    let api_url = std::env::var("SYSTIVRA_JOB_TEST_APP_DATABASE_URL")
+    let api_url = std::env::var("FUMISHIRU_JOB_TEST_APP_DATABASE_URL")
         .expect("API role for the same disposable database");
     let api_store = Store::connect(&api_url).await.unwrap();
     let project = ProjectId(Uuid::new_v4());

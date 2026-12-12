@@ -9,8 +9,10 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("MOCK_SIEM_PORT", "11550"))
-OUT = os.environ.get("MOCK_SIEM_OUT", "/tmp/systivra-siem.ndjson")
-SECRET = os.environ.get("MOCK_SIEM_SECRET", "siem-eval-secret")
+OUT = os.environ.get("MOCK_SIEM_OUT", "/tmp/fumishiru-siem.ndjson")
+SECRET = os.environ.get("MOCK_SIEM_SECRET")
+if not SECRET:
+    sys.exit("Set MOCK_SIEM_SECRET to the local test signing secret.")
 
 
 class Handler(BaseHTTPRequestHandler):

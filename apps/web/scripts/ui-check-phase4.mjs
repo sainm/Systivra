@@ -3,7 +3,8 @@ import { chromium } from "playwright-core";
 
 const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const base = process.env.WEB_BASE ?? "http://localhost:15173";
-const password = process.env.SEED_PASSWORD ?? "SystivraDemo1!";
+const password = process.env.SEED_PASSWORD;
+if (!password) throw new Error("Set SEED_PASSWORD for the development test account.");
 const projectId = process.env.PROJECT_ID ?? "22222222-2222-4222-8222-222222222222";
 
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
@@ -45,7 +46,7 @@ try {
   await page.locator("#code-branch").waitFor();
   const gitOption = await page.locator("#code-kind option[value='GIT']").count();
   assert.equal(gitOption, 1, "Git repository kind must be selectable");
-  await page.screenshot({ path: "/tmp/systivra-phase4-git-kind-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase4-git-kind-1440.png", fullPage: false });
   const gitRepositoryId = await page.locator("#code-repository option").evaluateAll((options) => {
     const match = options.find((option) => option.textContent?.includes("[GIT]"));
     return match?.value ?? "";
@@ -109,7 +110,7 @@ try {
   const quote = await page.locator(".code-quote").first().innerText();
   assert.ok(quote.length > 0, "selected fact must show source evidence");
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: "/tmp/systivra-phase4-code-1440.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase4-code-1440.png", fullPage: false });
 
   await page.setViewportSize({ width: 607, height: 900 });
   await page.reload({ waitUntil: "networkidle" });
@@ -118,7 +119,7 @@ try {
     return getComputedStyle(element).gridTemplateColumns.split(" ").length;
   });
   assert.equal(columns, 1, "code layout must stack on narrow viewport");
-  await page.screenshot({ path: "/tmp/systivra-phase4-code-607.png", fullPage: false });
+  await page.screenshot({ path: "/tmp/fumishiru-phase4-code-607.png", fullPage: false });
 
   console.log(
     JSON.stringify({

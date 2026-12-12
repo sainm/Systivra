@@ -2,7 +2,7 @@
 """RAG シードの端到端受入（文書 → コード実体）。
 
 前提: 001〜032 適用済み DB、API + worker、`cupsfilter`（macOS 標準）。
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18089 PGDATABASE=systivra_phase6_verify \
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18089 PGDATABASE=systivra_phase6_verify \
     python3 scripts/rag-seed-doc-eval.py
 
 流れ:
@@ -29,9 +29,9 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18089")
+BASE = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18089")
 DB = os.environ.get("PGDATABASE", "systivra")
-PROJECT = os.environ.get("SYSTIVRA_PROJECT_ID", "22222222-2222-4222-8222-222222222222")
+PROJECT = os.environ.get("FUMISHIRU_PROJECT_ID", "22222222-2222-4222-8222-222222222222")
 
 OPENER = urllib.request.build_opener(
     urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
@@ -111,7 +111,7 @@ def upload(data: bytes, filename: str) -> str:
 
 
 def main() -> int:
-    status, _ = call("POST", "/auth/login", {"login_id": "alice", "password": "SystivraDemo1!"})
+    status, _ = call("POST", "/auth/login", {"login_id": "alice", "password": os.environ["FUMISHIRU_PASSWORD"]})
     assert status == 200, status
 
     pdf = make_pdf(DOC_TEXT)

@@ -579,7 +579,7 @@ impl App {
                 &store::AuditDraft {
                     project_id: Some(project.0),
                     actor_type: "SYSTEM".into(),
-                    actor_id: "systivra-worker".into(),
+                    actor_id: "fumishiru-worker".into(),
                     action: "code.revision.sync".into(),
                     target_type: Some("code.revision".into()),
                     target_id: Some(row.id.to_string()),

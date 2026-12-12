@@ -2,7 +2,7 @@
 """保存済み chunk の日本語再 tokenize を実測する。
 
 前提: API が起動済み（既定 http://127.0.0.1:18086）。
-  SYSTIVRA_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_final_verify \
+  FUMISHIRU_BASE_URL=http://127.0.0.1:18086 PGDATABASE=systivra_final_verify \
     python3 scripts/knowledge-retokenize-eval.py
 
 日本語形態素（Lindera / IPADIC）は実装済みだが、**既に保存された `tokenized`
@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18086")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18086")
 DB = os.environ.get("PGDATABASE", "systivra")
 PROJECT_ID = "22222222-2222-4222-8222-222222222222"
 
@@ -72,7 +72,7 @@ def search(query: str) -> dict:
 
 def main() -> int:
     status, _ = call(
-        "POST", "/auth/login", {"login_id": "alice", "password": "SystivraDemo1!"}
+        "POST", "/auth/login", {"login_id": "alice", "password": os.environ["FUMISHIRU_PASSWORD"]}
     )
     assert status == 200, status
 

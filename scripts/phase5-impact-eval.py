@@ -12,10 +12,10 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-BASE_URL = os.environ.get("SYSTIVRA_BASE_URL", "http://127.0.0.1:18080")
-LOGIN_ID = os.environ.get("SYSTIVRA_LOGIN_ID", "alice")
-PASSWORD = os.environ.get("SYSTIVRA_PASSWORD", "SystivraDemo1!")
-PROJECT_ID = os.environ.get("SYSTIVRA_PROJECT_ID")
+BASE_URL = os.environ.get("FUMISHIRU_BASE_URL", "http://127.0.0.1:18080")
+LOGIN_ID = os.environ.get("FUMISHIRU_LOGIN_ID", "alice")
+PASSWORD = os.environ["FUMISHIRU_PASSWORD"]
+PROJECT_ID = os.environ.get("FUMISHIRU_PROJECT_ID")
 MAX_ITEMS = int(os.environ.get("PHASE5_MAX_ITEMS", "500"))
 
 cookies = http.cookiejar.CookieJar()

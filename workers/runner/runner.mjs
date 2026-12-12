@@ -17,6 +17,7 @@
  */
 
 import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -24,16 +25,16 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 
-const API_BASE = process.env.SYSTIVRA_BASE_URL ?? "http://127.0.0.1:18086";
+const API_BASE = process.env.FUMISHIRU_BASE_URL ?? process.env.SYSTIVRA_BASE_URL ?? "http://127.0.0.1:18086";
 const WEB_BASE = process.env.WEB_BASE ?? "http://127.0.0.1:18099";
-const LOGIN_ID = process.env.SYSTIVRA_LOGIN_ID ?? "alice";
-const PASSWORD = process.env.SYSTIVRA_PASSWORD ?? "SystivraDemo1!";
+const LOGIN_ID = process.env.FUMISHIRU_LOGIN_ID ?? process.env.SYSTIVRA_LOGIN_ID ?? "alice";
+const PASSWORD = process.env.FUMISHIRU_PASSWORD ?? process.env.SYSTIVRA_PASSWORD;
 const PARALLEL = Math.max(1, Number(process.env.PARALLEL ?? 4));
 const LIMIT = Number(process.env.LIMIT ?? 0);
 const STEP_TIMEOUT_MS = Number(process.env.STEP_TIMEOUT_MS ?? 10_000);
 const CHROME = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ARTIFACT_DIR = process.env.ARTIFACT_DIR ?? path.join(ROOT, "data", "phase6-runner");
-const SECRET_COOKIE = "phase6-secret-token-do-not-leak";
+const SECRET_COOKIE = randomUUID();
 const RETRYABLE = new Set(["TIMEOUT", "NETWORK"]);
 const ENV_SUSPECT = new Set(["SELECTOR_NOT_FOUND", "TIMEOUT", "NETWORK"]);
 const DATA_MARKER = /duplicate|重複|一意制約|unique constraint|already exists|前提データ/i;
@@ -458,6 +459,7 @@ async function callDataEndpoint(url) {
 }
 
 async function main() {
+  if (!PASSWORD) throw new Error("Set FUMISHIRU_PASSWORD for the runner account.");
   let storageStateInfo = null;
   if (STORAGE_STATE) {
     let stat;

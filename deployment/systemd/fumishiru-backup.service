@@ -1,0 +1,14 @@
+[Unit]
+Description=Fumishiru PostgreSQL backup
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=fumishiru
+WorkingDirectory=/opt/fumishiru
+EnvironmentFile=/etc/fumishiru/backup.env
+ExecStart=/opt/fumishiru/scripts/backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

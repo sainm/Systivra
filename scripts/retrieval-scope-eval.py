@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Integration regression using DOCX uploads and a disposable PostgreSQL/API/worker stack.
 
-Set SYSTIVRA_RETRIEVAL_TEST_DB to the disposable database and SYSTIVRA_BASE_URL
+Set FUMISHIRU_RETRIEVAL_TEST_DB to the disposable database and FUMISHIRU_BASE_URL
 to that database's API. Seed a sample project and supply a test account via
-SYSTIVRA_TEST_LOGIN_ID and SYSTIVRA_TEST_PASSWORD. This test
+FUMISHIRU_TEST_LOGIN_ID and FUMISHIRU_TEST_PASSWORD. This test
 creates documents; discard the test database and API data directory afterwards.
 """
 
@@ -114,11 +114,11 @@ def first_chunk(database, revision):
 
 
 def main():
-    database = os.environ["SYSTIVRA_RETRIEVAL_TEST_DB"]
+    database = os.environ["FUMISHIRU_RETRIEVAL_TEST_DB"]
     uuid.UUID(PROJECT)
     api("POST", "/auth/login", {
-        "login_id": os.environ["SYSTIVRA_TEST_LOGIN_ID"],
-        "password": os.environ["SYSTIVRA_TEST_PASSWORD"],
+        "login_id": os.environ["FUMISHIRU_TEST_LOGIN_ID"],
+        "password": os.environ["FUMISHIRU_TEST_PASSWORD"],
     })
     token = f"ScopeAnchor{uuid.uuid4().hex[:10]}"
     source, rev_old = write_doc(database, token, token, token + "A", "v1")
